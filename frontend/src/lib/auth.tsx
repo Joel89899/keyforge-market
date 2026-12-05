@@ -13,8 +13,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       (r) => setState({ status: 'user', user: r.user }),
       (err: unknown) => {
         if (ctrl.signal.aborted) return
-        // 401 means a guest. Anything else: treat as a guest too; protected pages will ask the API again.
-        if (err instanceof ApiError || err instanceof Error) setState({ status: 'guest' })
+        // 401 is the API's normal answer for a visitor who is not signed in: an expected state,
+        // not a failure, so nothing is reported. (The browser itself still prints the 401 in the
+        // console; page code cannot hide that.)
+        if (err instanceof ApiError && err.status === 401) return setState({ status: 'guest' })
+        // Anything else (offline, 5xx): show the site signed out. The session cookie is untouched,
+        // so a reload, or signing in again, restores it.
+        setState({ status: 'guest' })
       },
     )
     return () => ctrl.abort()

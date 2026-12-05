@@ -11,8 +11,10 @@ make the checkout's locking easy to read. Cost: more code for plain CRUD than a 
 
 ## 2. One origin for API and frontend
 
-In production the Go server serves `/api/*` and the built React app. Session cookies stay
-first-party and no CORS configuration is needed. In development Vite proxies `/api` to Go.
+Planned for production: the Go server serves `/api/*` and the built React app, so session cookies
+stay first-party and no CORS configuration is needed. In development Vite proxies `/api` to Go,
+which gives the same single origin. Serving the built app is not implemented yet; it is the first
+deployment step in the README.
 
 ## 3. Money as integer cents, EUR only
 
@@ -277,7 +279,10 @@ run with a random encryption key, plus Vite on 5174 pointing at it, so the tests
 or change the dev data. Every test signs up its own account; only the sign-in tests use the
 shared demo account. The API's sign-up limit is 10 an hour per IP, which the whole suite passes
 from one machine, so the e2e server alone runs with `TRUST_PROXY=true` and each browser context
-sends its own made-up `X-Forwarded-For`. The limit itself is covered by the Go tests. The suite
+sends its own made-up `X-Forwarded-For`. That trust is limited to this throwaway server: it binds
+to 127.0.0.1 only (`HOST`), so nothing else on the network can reach it, and the dev and production
+settings keep `TRUST_PROXY` off unless a real proxy sets the header. The limit itself is covered by
+the Go tests. The suite
 runs twice, as a 1280 px desktop and as a 375 px phone, and includes a keyboard-only purchase
 (Tab, arrow keys and Enter, checking where focus lands after each message) and the owner-only
 rules: another account gets 404 for the order page, the order API and the reveal API; a visitor
@@ -288,8 +293,10 @@ who is not signed in is sent to sign in and gets 401 from the reveal API.
 The "Add to cart" button of the lowest-priced offer in stock stays yellow (the same offer that
 "Add lowest price to cart" picks); every other offer's button is outlined. Both kinds have the
 same size (at least 44 px tall), the same accessible name pattern ("Add to cart: game from seller,
-price") and the same behaviour, which the e2e test checks by adding from an outlined button. With
-two offers at the same lowest price only one is yellow; both say "Lowest price".
+price") and the same behaviour, which the e2e test checks by adding from an outlined button. Every
+in-stock offer tied for the lowest price is yellow and says "Lowest price" (`src/lib/offers.ts`,
+unit-tested; the e2e test makes a tie by editing the API response, as the seed has none). "Add
+lowest price to cart" picks the first of them in the API's order.
 
 ## 28. Phone header
 
@@ -297,3 +304,35 @@ With Orders and Sign out the header has four items. On screens up to 640 px the 
 own full-width row under the search box, with visible labels; below 360 px the cart keeps its
 icon and count, and its name stays "Cart" for screen readers. It stays on one line with 44 px
 targets from 320 to 768 px.
+
+## 29. Expected answers are not logged as failures
+
+`GET /api/auth/me` answers 401 for a visitor who is not signed in. The contract stays as it is,
+and every protected endpoint keeps answering 401. The client treats that 401 as the normal guest
+state rather than an error, and the server writes no log line for it (it has no access log; only
+failures are logged). A request the browser cancels (it navigated away, or a newer search replaced
+an older one) used to be logged as `ERROR request failed` with a 500 written to nobody. It is now
+logged at DEBUG as "request canceled by client" and nothing is written. Only a cancellation the
+client caused counts: a server timeout (`DeadlineExceeded`), or a `context.Canceled` while the
+request is still live, is still an error. Go tests cover the three cases.
+
+## 30. The full backend suite cannot pass by skipping
+
+Database tests skip when `TEST_DATABASE_URL` is unset, which is convenient for quick runs but
+once made a Stage 7 run look green while all 29 database tests in `httpapi` were skipped. `scripts/test-backend.sh` is the full
+suite: it stops with instructions when the variable is missing, runs `go vet`, and sets
+`KEYFORGE_REQUIRE_TEST_DB=1`, under which any database test fails instead of skipping.
+
+
+## 31. The transcript leaves out the user's private notes
+
+`docs/ai-conversation.md` is generated from the session logs. A code review in Stage 8 found two
+leaks in it: tool calls that wrote to the user's private notes (outside the project) showed their
+full input even though their result was hidden, and one earlier search command listed names of
+the user's unrelated projects. The exporter now leaves out both the input and the result of any
+call that touches those private locations, keeping only its one-line summary. It also redacts a
+list of private names kept in a file outside version control. The independent checker applies
+the same redactions and the same handling of pasted text. Shell commands and command output
+(including stderr) are no longer exported as user prompts. Older commits still contain the
+earlier transcripts; the README lists the history rewrite needed before the repository is
+published.

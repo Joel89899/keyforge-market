@@ -4,6 +4,7 @@ package httpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -128,8 +129,21 @@ func writeError(w http.ResponseWriter, status int, code, message string, fields 
 }
 
 func internalError(w http.ResponseWriter, r *http.Request, err error) {
+	if clientGone(r, err) {
+		// Expected and frequent: the browser navigated away or a newer search replaced this one.
+		// Nobody is left to read a response, so none is written.
+		slog.Debug("request canceled by client", "method", r.Method, "path", r.URL.Path)
+		return
+	}
 	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	writeError(w, http.StatusInternalServerError, "internal", "something went wrong", nil)
+}
+
+// clientGone reports whether err only reflects the client closing the request. A server-side
+// timeout (DeadlineExceeded) or a context.Canceled on a request that is still live is a real
+// failure and is not covered.
+func clientGone(r *http.Request, err error) bool {
+	return errors.Is(err, context.Canceled) && errors.Is(r.Context().Err(), context.Canceled)
 }
 
 // ---------- middleware ----------

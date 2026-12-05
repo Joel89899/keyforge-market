@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -55,7 +56,7 @@ func run() error {
 	defer pool.Close()
 
 	srv := &http.Server{
-		Addr: ":" + cfg.Port,
+		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: httpapi.New(pool, httpapi.Options{
 			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy,
 			Vault: vault, Payment: payment.Simulated{},
@@ -80,6 +81,7 @@ func run() error {
 		return err
 	case <-ctx.Done():
 	}
+	stop() // a second Ctrl-C now ends the process at once instead of waiting for Shutdown
 
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()

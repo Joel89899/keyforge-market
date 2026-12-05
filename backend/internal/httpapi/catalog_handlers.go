@@ -209,6 +209,10 @@ func (s *Server) homeSection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "section not found", nil)
 		return
 	}
+	if err != nil && clientGone(r, err) {
+		slog.Debug("request canceled by client", "method", r.Method, "path", r.URL.Path)
+		return
+	}
 	if err != nil {
 		// Only this section fails; the layout and other sections are unaffected.
 		slog.Error("home section unavailable", "section", id, "err", err)

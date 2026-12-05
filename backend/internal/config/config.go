@@ -8,6 +8,7 @@ import (
 )
 
 type Config struct {
+	Host             string // interface to listen on; empty means all (needed in containers)
 	Port             string // HTTP port to listen on
 	DatabaseURL      string // Postgres connection string
 	KeyEncryptionKey string // base64 32-byte key that encrypts digital key codes at rest
@@ -17,9 +18,11 @@ type Config struct {
 }
 
 // Load reads the environment. DATABASE_URL and KEY_ENCRYPTION_KEY are required. PORT defaults to 8081,
-// APP_ORIGIN to the Vite dev server, COOKIE_SECURE to false (set it to true in production).
+// APP_ORIGIN to the Vite dev server, COOKIE_SECURE to false (set it to true in production). HOST is
+// empty (all interfaces) unless set; the e2e server sets 127.0.0.1.
 func Load() (Config, error) {
 	c := Config{
+		Host:             os.Getenv("HOST"),
 		Port:             getenv("PORT", "8081"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		KeyEncryptionKey: os.Getenv("KEY_ENCRYPTION_KEY"),

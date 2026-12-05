@@ -14,6 +14,9 @@ fi
 export DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1:55432/keyforge_e2e?sslmode=disable'
 export KEY_ENCRYPTION_KEY="$(openssl rand -base64 32)"
 export PORT=8091
+# Loopback only: this server trusts X-Forwarded-For (below), so nothing else on the network may
+# reach it.
+export HOST=127.0.0.1
 export APP_ORIGIN='http://localhost:5174'
 # Each e2e browser context sends its own X-Forwarded-For (see e2e/helpers.ts), so the per-IP
 # sign-up limit of 10 an hour applies per simulated visitor, not to the whole suite. Only for this

@@ -4,7 +4,9 @@ A game-key marketplace built for the Eneba Software Engineer Intern assignment. 
 
 Stack: React + TypeScript (Vite) frontend, Go REST API, PostgreSQL.
 
-> Work in progress. Architecture, decisions and deployment notes are added stage by stage.
+> Status: the store, accounts, checkout, orders and key reveal work end to end locally. It is not
+> deployed yet: serving the built frontend from the Go server and a container image are still to
+> do (see [Deployment](#deployment)).
 
 **Demo data.** Game titles and developers are real. Release dates were entered from memory and not checked against a source. List prices are approximate. Region assignments, sales figures, sellers, offers, prices and key codes are invented. No game artwork is used; covers are generated with CSS.
 
@@ -12,20 +14,32 @@ Stack: React + TypeScript (Vite) frontend, Go REST API, PostgreSQL.
 
 Requirements: Go 1.27+, Node 22+, Docker.
 
+Terminal 1, from the repository root (database, demo data, API):
+
 ```bash
 docker compose up -d --wait                      # Postgres on 127.0.0.1:55432
 cp .env.example .env                             # then set KEY_ENCRYPTION_KEY=$(openssl rand -base64 32)
 cd backend && set -a && . ../.env && set +a
 go run ./cmd/seed                                # migrate + demo catalog (-reset wipes ALL data first)
 go run ./cmd/server                              # API on :8081 (also applies pending migrations at startup)
-cd ../frontend && npm install && npm run dev     # app on http://localhost:5173 (proxies /api to :8081)
 ```
 
-Backend tests (each database test gets its own throwaway database):
+Terminal 2, from the repository root (the app):
 
 ```bash
-cd backend && TEST_DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1:55432/keyforge?sslmode=disable' go test ./...
+cd frontend && npm install && npm run dev        # http://localhost:5173 (proxies /api to :8081)
 ```
+
+Backend tests, the full suite (`go vet`, then every test; each database test gets its own
+throwaway database). The script stops at once if `TEST_DATABASE_URL` is missing, and makes any
+database test fail rather than skip, so a green run means the integration tests ran:
+
+```bash
+TEST_DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1:55432/keyforge?sslmode=disable' scripts/test-backend.sh
+```
+
+A plain `go test ./...` without `TEST_DATABASE_URL` runs only the tests that need no database and
+skips the rest; use it for quick checks only.
 
 Health check: `curl localhost:8081/api/health`
 
@@ -80,7 +94,7 @@ Sign in with **demo@example.com** / **keyforge-demo-2027** to try checkout witho
 It is an ordinary account with fake details and no special rights; anyone can use it, so do not
 store anything private there. You can also sign up with any address (no email is ever sent).
 
-## API (so far)
+## API
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -107,8 +121,41 @@ POST requests must send `Origin` equal to `APP_ORIGIN` and a JSON body (cross-si
 
 Errors use `{"error": {"code", "message", "fields"}}`.
 
-Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `APP_ORIGIN`
-(`http://localhost:5173`), `COOKIE_SECURE` (`true` in production), `TRUST_PROXY` (`true` behind Render's proxy). Design decisions are in [docs/decisions.md](docs/decisions.md).
+Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `HOST` (empty: all
+interfaces), `APP_ORIGIN` (`http://localhost:5173`), `COOKIE_SECURE` (`true` in production),
+`TRUST_PROXY` (`true` only behind a proxy that sets `X-Forwarded-For`, such as Render's; never on a
+server clients reach directly, since they could then choose their own address for rate limits). Design decisions are in [docs/decisions.md](docs/decisions.md).
+
+## Known limitations
+
+- Payments are simulated: only the two test card numbers are accepted, nothing is charged, and
+  only the last four digits are stored.
+- No email verification, password reset or account deletion; sessions last 7 days or until sign-out.
+- Rate limits live in memory, which suits one server instance; several instances would need a
+  shared store (decision 15).
+- The demo account is shared by every reviewer, and stock is finite. If keys run out, reseed with
+  `go run ./cmd/seed -reset` (this wipes all accounts and orders).
+- For a visitor who is not signed in, the browser console shows a 401 for `/api/auth/me`. That is
+  the API's documented answer for "not signed in"; the app treats it as the normal guest state
+  (decision 29), but browsers always print 4xx responses and page code cannot hide them.
+- The owner can reveal a key as many times as they like; only the first reveal is recorded.
+- Game data is demo data (see the note at the top).
+
+## Deployment
+
+Not done yet. What is ready: the API reads all settings from the environment, applies migrations
+at startup, and has a health check at `/api/health`. What is missing, in order:
+
+1. Serve the built frontend (`frontend/dist`) from the Go server for every path outside `/api`,
+   falling back to `index.html` for app routes (decision 2), so the app and the API share one origin.
+2. A Dockerfile: build the frontend with Node, build the Go binary, copy both into a small
+   runtime image that runs the server.
+3. A managed Postgres (for example Neon or Render Postgres) with the `pg_trgm` extension allowed.
+4. A web service (for example Render) with `DATABASE_URL`, a new `KEY_ENCRYPTION_KEY`
+   (`openssl rand -base64 32`, never the local one), `APP_ORIGIN` set to the public URL,
+   `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and the health check path `/api/health`.
+5. Seed once against the production database: `go run ./cmd/seed` (without `-reset`).
+6. Smoke test: run the Playwright suite against the public URL, or follow the e2e journeys by hand.
 
 ## AI conversation record
 
@@ -120,3 +167,14 @@ python3 tools/check-transcript.py    # independent completeness check
 ```
 
 Only sessions listed in `docs/transcript-sessions.txt` are exported.
+
+Before the first push: commits up to Stage 8 contain earlier versions of the transcript, which
+include a few private details since redacted (decision 31). Rewrite them once, while the history
+is still only local (this needs [git-filter-repo](https://github.com/newren/git-filter-repo);
+`tools/transcript-private.txt` holds the patterns and is not committed):
+
+```bash
+git filter-repo --force --path docs/ai-conversation.md --invert-paths   # drop old transcripts from history
+node tools/export-transcript.mjs && python3 tools/check-transcript.py   # regenerate the current one
+git add docs/ai-conversation.md && git commit -m "AI conversation record"
+```

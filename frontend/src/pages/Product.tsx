@@ -5,6 +5,7 @@ import { Price } from '../components/Price'
 import type { Offer, ProductDetail } from '../lib/api'
 import { MAX_QUANTITY, addToCart, cartCount, useCart, writeCart, type AddOutcome } from '../lib/cart'
 import { formatEUR } from '../lib/money'
+import { lowestPriced } from '../lib/offers'
 import { useApi, useDocumentTitle } from '../lib/useApi'
 import { LoadError } from './Home'
 import { NotFound } from './NotFound'
@@ -38,6 +39,8 @@ export function Product() {
     if (offerSort === 'rating') return b.seller.rating - a.seller.rating || a.price_cents - b.price_cents
     return a.price_cents - b.price_cents || b.seller.rating - a.seller.rating
   })
+  // Every offer tied for the lowest price gets the yellow button, not just the one picked above.
+  const lowestIds = lowestPriced(p.offers)
   const inCart = (o: Offer) => cart.find((l) => l.offerId === o.id)?.quantity ?? 0
 
   function add(o: Offer, at: Feedback['at']) {
@@ -127,7 +130,7 @@ export function Product() {
                 </div>
                 <div className="offer-action">
                   {o.in_stock && qty < Math.min(o.stock, MAX_QUANTITY) && (
-                    <button type="button" className={o.id === lowest?.id && !qty ? 'button button-primary' : 'button button-secondary'} onClick={() => add(o, 'offers')}
+                    <button type="button" className={lowestIds.has(o.id) && !qty ? 'button button-primary' : 'button button-secondary'} onClick={() => add(o, 'offers')}
                       aria-label={`${qty ? 'Add another' : 'Add to cart'}: ${p.title} from ${o.seller.name}, ${formatEUR(o.price_cents)}`}>
                       {qty ? 'Add another' : 'Add to cart'}
                     </button>

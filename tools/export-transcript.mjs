@@ -20,8 +20,9 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..')
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const LOG_DIR =
   process.env.CLAUDE_LOG_DIR ?? path.join(os.homedir(), '.claude', 'projects', ROOT.replaceAll('/', '-'))
 const SESSIONS_FILE = process.env.TRANSCRIPT_SESSIONS ?? path.join(ROOT, 'docs', 'transcript-sessions.txt')
@@ -33,8 +34,9 @@ const RESULT_MAX_LINES = 60
 const RESULT_MAX_CHARS = 6000
 const INPUT_MAX_LINES = 80
 
-// Tool calls whose input touches these locations get their result omitted: they read the
-// user's private notes or configuration, which are not part of the assignment.
+// Tool calls whose input touches these locations are shown by their one-line summary only: both
+// the input (for example a note written to the user's private memory) and the result are left
+// out. They concern the user's private notes or configuration, not the assignment.
 const PRIVATE_INPUT = [/agent-memory/, /\.claude\/CLAUDE\.md/, /pCloudDrive/]
 
 // ---------- load ----------
@@ -88,17 +90,17 @@ function readEntries(id) {
 let redactionCount = 0
 const HOME = os.homedir()
 const USERNAME = os.userInfo().username
-function redact(text) {
+function redact(text, count = true) {
   // Shorten home-directory paths to "~" (keeps the local username out of the record).
   let out = text.replaceAll(HOME, '~').replaceAll(USERNAME, 'user')
   out = out.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, (m) => {
     if (/@(example\.(com|org|test)|anthropic\.com)$/i.test(m)) return m
-    redactionCount++
+    if (count) redactionCount++
     return '[email redacted]'
   })
   for (const re of privatePatterns) {
     out = out.replace(re, () => {
-      redactionCount++
+      if (count) redactionCount++
       return '[private detail redacted]'
     })
   }
@@ -108,7 +110,7 @@ function redact(text) {
 const stripReminders = (t) => t.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '')
 
 // Text blocks the harness adds to a user message; they are not the user's words.
-const INJECTED_BLOCK = /^\s*<(browser_instruction|system-reminder|ide_selection|ide_opened_file)\b/
+const INJECTED_BLOCK = /^\s*<(browser_instruction|system-reminder|ide_selection|ide_opened_file|task-notification)\b/
 
 function userText(raw) {
   let t = stripReminders(raw)
@@ -154,9 +156,16 @@ function buildEvents() {
             events.push({ kind: 'command', ts, text: cmd })
             continue
           }
-          const stdout = b.text.match(/<local-command-stdout>([\s\S]*?)<\/local-command-stdout>/)
-          if (stdout) {
-            events.push({ kind: 'commandOutput', ts, text: stdout[1].trim() })
+          // The user's own shell commands (the ! prefix) and command output are not prompts.
+          const shell = b.text.match(/<bash-input>([\s\S]*?)<\/bash-input>/)
+          if (shell) {
+            events.push({ kind: 'command', ts, text: '! ' + shell[1].trim() })
+            continue
+          }
+          const output = b.text.match(/<(local-command-stdout|local-command-stderr|bash-stdout|bash-stderr)>([\s\S]*?)<\/\1>/)
+          if (output) {
+            const more = [...b.text.matchAll(/<(bash-stdout|bash-stderr)>([\s\S]*?)<\/\1>/g)].map((m) => m[2].trim())
+            events.push({ kind: 'commandOutput', ts, text: (more.length ? more.join('\n') : output[2]).trim() })
             continue
           }
           const text = userText(b.text)
@@ -229,12 +238,14 @@ function resultText(result) {
 function renderTool(call) {
   stats.tools++
   const inputJson = JSON.stringify(call.input ?? {})
+  if (PRIVATE_INPUT.some((re) => re.test(inputJson))) {
+    stats.resultsOmitted++
+    const summary = `Tool call: ${call.name}${call.input?.description ? ' — ' + call.input.description : ''}`
+    return `<details>\n<summary>${escapeHtml(summary)}</summary>\n\n_Input and result omitted: this call touched the user's private notes or settings outside the project._\n\n</details>`
+  }
   let body = `**Input**\n\n${renderToolInput(call)}\n\n`
   if (!call.result) {
     body += '_No result recorded (the call was still running when the log was read, or it was interrupted)._'
-  } else if (PRIVATE_INPUT.some((re) => re.test(inputJson))) {
-    stats.resultsOmitted++
-    body += "**Result**\n\n_Omitted: this call read the user's private notes or settings outside the project._"
   } else {
     const t = truncate(stripReminders(resultText(call.result)), RESULT_MAX_LINES, RESULT_MAX_CHARS)
     if (t.cut) stats.resultsCut++
@@ -245,7 +256,7 @@ function renderTool(call) {
 }
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-const fmtTs = (ts) => (ts ? ts.replace('T', ' ').replace(/\.\d+Z$/, ' UTC') : '')
+const fmtTs = (ts) => (ts ? ts.replace('T', ' ').replace(/(\.\d+)?Z$/, ' UTC') : '')
 
 function render(events) {
   const parts = []
@@ -324,7 +335,7 @@ function verify(md, events) {
     ['reply', replies],
   ]) {
     list.forEach((ev, i) => {
-      const expected = redact(ev.text)
+      const expected = redact(ev.text, false)
       if (!md.includes(expected)) problems.push(`${kind} #${i + 1} (${fmtTs(ev.ts)}) is not present word for word`)
     })
   }

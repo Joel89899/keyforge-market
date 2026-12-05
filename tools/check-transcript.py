@@ -21,12 +21,13 @@ HOME = os.path.expanduser("~")
 USER = getpass.getuser()
 LOG_DIR = os.environ.get("CLAUDE_LOG_DIR") or os.path.join(HOME, ".claude", "projects", ROOT.replace("/", "-"))
 
-with open(os.path.join(ROOT, "docs", "transcript-sessions.txt")) as f:
+with open(os.environ.get("TRANSCRIPT_SESSIONS") or os.path.join(ROOT, "docs", "transcript-sessions.txt")) as f:
     sessions = [l.split("#")[0].strip() for l in f if l.split("#")[0].strip()]
 with open(os.path.join(ROOT, "docs", "ai-conversation.md")) as f:
     md = f.read()
 
-INJECTED = ("<browser_instruction", "<system-reminder", "<ide_selection", "<ide_opened_file", "<command-", "<local-command")
+INJECTED = ("<browser_instruction", "<system-reminder", "<ide_selection", "<ide_opened_file", "<task-notification",
+            "<command-", "<local-command", "<bash-input", "<bash-stdout", "<bash-stderr")
 
 
 def shorten(t: str) -> str:
@@ -48,18 +49,27 @@ for sid in sessions:
                 for b in blocks:
                     if b.get("type") == "text" and not b["text"].lstrip().startswith(INJECTED):
                         t = re.sub(r"<system-reminder>.*?</system-reminder>", "", b["text"], flags=re.S)
-                        t = re.sub(r'\n?</?pasted_content id="[^"]*">\n?', "", t).strip()
+                        # Same two rules as the exporter: drop the newline after an opening tag and
+                        # the newline before a closing tag, nothing else.
+                        t = re.sub(r'<pasted_content id="[^"]*">\n?', "", t)
+                        t = re.sub(r'\n?</pasted_content id="[^"]*">', "", t).strip()
                         if t:
                             prompts.append(t)
             else:
                 replies += [b["text"].strip() for b in blocks if b.get("type") == "text" and b["text"].strip()]
 
-# Email addresses are redacted by the exporter; compare with those masked out.
-EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+# The exporter redacts email addresses and the patterns in tools/transcript-private.txt (kept out
+# of git); compare with the same text masked out.
+masks = [r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"]
+private_file = os.path.join(ROOT, "tools", "transcript-private.txt")
+if os.path.exists(private_file):
+    with open(private_file) as f:
+        masks += [l.strip() for l in f if l.strip() and not l.strip().startswith("#")]
+REDACTED = re.compile("|".join(f"(?:{m})" for m in masks), re.I)
 
 
 def present(text: str) -> bool:
-    parts = EMAIL.split(shorten(text))
+    parts = REDACTED.sub("\0", shorten(text)).split("\0")
     pos = 0
     for p in parts:  # each piece between redactions must appear, in order
         i = md.find(p, pos)
