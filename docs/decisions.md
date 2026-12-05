@@ -370,6 +370,9 @@ once from a laptop with the same encryption key; Neon suspends its compute after
 
 Render's documentation does not describe its `X-Forwarded-For` header. `TRUST_PROXY=true` assumes
 the client address is the header's last entry, which is unverified; the README gives a check to
-run after the first deploy, and `TRUST_PROXY=false` is the fallback (all visitors would then
-share the proxy's address for rate limits, which is safe but stricter).
+run after the first deploy. If the check shows the header can be spoofed, the fix is to inspect
+the forwarded chain Render sends and change `clientIP` to read the entry Render appends, with a
+unit test for that header shape. `TRUST_PROXY=false` is not a real fallback there: the server
+would see only the proxy's address, so all visitors would share one rate-limit budget and one
+visitor could block sign-up and sign-in for everyone.
 

@@ -233,7 +233,26 @@ The seed applies the migrations itself, so it can run before or after the first 
    ```
 
    The eleventh should answer 429 (the limit is 10 an hour per address). If every answer is 400,
-   the made-up header decides the address: set `TRUST_PROXY=false` and redeploy.
+   the made-up header decides the address, so anyone could dodge the limits by changing it. Do not
+   publish the link until this is fixed:
+
+   1. Look at the chain the proxy actually forwards. Temporarily log `X-Forwarded-For` and
+      `RemoteAddr` (one `slog.Info` line at the top of `clientIP` in
+      `backend/internal/httpapi/auth_handlers.go`, importing `log/slog`), redeploy, send one
+      request with a made-up `X-Forwarded-For: 10.0.0.1` and one without, and compare the logged values with your real
+      public address (`curl -s https://api.ipify.org`).
+   2. Find the entry the proxy itself appends (the one that is your real address in both
+      requests, whatever you sent) and change `clientIP` to read that entry, for example counting
+      from the right instead of taking the last. Add a unit test with the header shape you
+      observed, including a made-up first entry.
+   3. Remove the temporary log, run `scripts/test-backend.sh`, redeploy and run the check above
+      again until the eleventh attempt answers 429.
+
+   `TRUST_PROXY=false` is not a fix on Render. The server would then use `RemoteAddr`, which is
+   the proxy's address, so every visitor would share one rate-limit budget: 10 sign-ups an hour
+   and 20 sign-in attempts per 15 minutes for the whole site, and one visitor could lock everyone
+   else out. Use it only as a short stopgap while the parsing is fixed, and say so in the demo
+   notes.
 
 ## AI conversation record
 
