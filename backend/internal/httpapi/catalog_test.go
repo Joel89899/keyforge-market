@@ -469,3 +469,61 @@ func TestBestSellersFollowPaidOrders(t *testing.T) {
 		t.Fatalf("%s not in best sellers after %d paid units", target, gap)
 	}
 }
+
+// Proves filter counts describe the current search and the other filters, so a count never
+// promises results that the store page will not show. Each facet ignores its own selection
+// (choosing Xbox still shows how many PlayStation games match) but follows every other filter.
+func TestFilterCountsFollowSearchAndOtherFilters(t *testing.T) {
+	srv, pool := newTestAPI(t)
+	type facets struct {
+		Platforms []struct {
+			Slug         string
+			ProductCount int `json:"product_count"`
+		}
+		Regions []struct {
+			Slug         string
+			ProductCount int `json:"product_count"`
+		}
+	}
+	counts := func(path string) map[string]int {
+		var f facets
+		get(t, srv, path, http.StatusOK, &f)
+		m := map[string]int{}
+		for _, p := range f.Platforms {
+			m["platform:"+p.Slug] = p.ProductCount
+		}
+		for _, r := range f.Regions {
+			m["region:"+r.Slug] = r.ProductCount
+		}
+		return m
+	}
+	want := func(path string, exp map[string]int) {
+		t.Helper()
+		got := counts(path)
+		for k, v := range exp {
+			if got[k] != v {
+				t.Errorf("%s: %s = %d, want %d (all: %v)", path, k, got[k], v, got)
+			}
+		}
+	}
+
+	// Seed: Elden Ring is Steam/Global, PlayStation/Europe and Xbox/Europe.
+	want("/api/catalog/filters?q=elden", map[string]int{
+		"platform:steam": 1, "platform:playstation": 1, "platform:xbox": 1,
+		"region:global": 1, "region:europe": 2,
+	})
+	// Choosing Xbox narrows the region counts but not the platform counts.
+	want("/api/catalog/filters?q=elden&platform=xbox", map[string]int{
+		"platform:steam": 1, "platform:playstation": 1, "platform:xbox": 1,
+		"region:global": 0, "region:europe": 1,
+	})
+	// Selling out the Xbox edition removes it when only in-stock games are wanted.
+	mustExec(t, pool, `DELETE FROM digital_keys WHERE offer_id IN (
+		SELECT o.id FROM offers o JOIN products p ON p.id = o.product_id WHERE p.slug = 'elden-ring-xbox-europe')
+		AND status = 'available'`)
+	want("/api/catalog/filters?q=elden&in_stock=true", map[string]int{"platform:xbox": 0, "region:europe": 1})
+	// Without parameters the counts cover the whole catalog, as before.
+	want("/api/catalog/filters", map[string]int{"platform:steam": 20, "region:global": 15, "region:europe": 15})
+	// Invalid parameters are refused like on /api/products.
+	get(t, srv, "/api/catalog/filters?price_min=abc", http.StatusBadRequest, nil)
+}

@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { Layout } from './components/Layout'
+import { Cart } from './pages/Cart'
 import { Home } from './pages/Home'
 import { NotFound } from './pages/NotFound'
 import { Product } from './pages/Product'
@@ -16,6 +17,7 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'store', element: <Store /> },
       { path: 'product/:slug', element: <Product /> },
+      { path: 'cart', element: <Cart /> },
       { path: '*', element: <NotFound /> },
     ],
   },

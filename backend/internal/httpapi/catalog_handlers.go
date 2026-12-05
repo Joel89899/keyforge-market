@@ -168,7 +168,12 @@ func (s *Server) getProduct(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) filters(w http.ResponseWriter, r *http.Request) {
-	f, err := s.catalog.Filters(r.Context())
+	p, errs := parseListParams(r.URL.Query())
+	if len(errs) > 0 {
+		writeError(w, http.StatusBadRequest, "invalid_request", "some query parameters are invalid", errs)
+		return
+	}
+	f, err := s.catalog.Filters(r.Context(), p)
 	if err != nil {
 		internalError(w, r, err)
 		return

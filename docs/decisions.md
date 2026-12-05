@@ -205,3 +205,32 @@ deals", platform shortcuts) are plain links. The header search box is an ARIA 1.
 suggestions after two characters with a 150 ms pause, arrow keys to choose, Enter to open the
 highlighted game or search the store, Escape to close then clear. Older requests are cancelled so
 a slow answer cannot replace a newer one.
+
+## 20. Filter counts follow the search and the other filters
+
+`/api/catalog/filters` takes the same parameters as `/api/products` and counts with the same SQL
+conditions (one shared search match). Each group ignores its own selection but follows everything
+else: with Xbox chosen, the platform counts still show how many PlayStation games match, while the
+region counts shrink to Xbox games. A count therefore never promises results the list will not
+show. Prices stay a plain range in euros; the placeholders show the catalog's lowest and highest
+offer.
+
+## 21. Browser cart rules
+
+The cart stores only offer ids and quantities in `localStorage` (approved: browser-only cart).
+The rules mirror the checkout API's own checks, so the browser never builds a cart the server
+would refuse: at most 10 different offers, 1 to 5 keys per offer, never more than the stock the
+buyer was shown. A stored cart is read defensively (bad JSON, duplicates, odd values are dropped;
+quantities above 5 are capped), and anything stored besides ids and quantities is ignored, so
+editing it cannot change a price. The cart page re-prices through `/api/cart/quote` on every
+change and flags lines whose stock fell or whose offer was withdrawn. Another tab's changes show
+up through the `storage` event.
+
+## 22. Offer comparison layout
+
+Offers are a list, not a table: on wide screens each offer is one row with aligned columns
+(seller with rating and sales, stock, price with the difference from the lowest, button); on
+phones the same item stacks as a card with a full-width button. Sold-out offers stay visible at
+the end. "Add lowest price to cart" near the top covers the common case. When an offer's limit is
+reached its button is replaced by a note ("The last key is in your cart") and keyboard focus moves
+to that note.

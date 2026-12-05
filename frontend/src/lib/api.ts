@@ -65,10 +65,37 @@ export class ApiError extends Error {
   }
 }
 
-export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+export type QuoteLine = {
+  offer_id: number
+  quantity: number
+  status: 'ok' | 'insufficient_stock' | 'unavailable'
+  available: number
+  unit_price_cents: number
+  line_total_cents: number
+  product: { slug: string; title: string; platform: string; region: string; cover_hue_a: number; cover_hue_b: number }
+  seller: { name: string; rating: number; verified: boolean }
+}
+export type Quote = { lines: QuoteLine[]; total_cents: number; purchasable: boolean }
+
+export function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, { signal, headers: { Accept: 'application/json' } })
+}
+
+/** POSTs JSON. The browser adds the Origin header the API's cross-site check requires. */
+export function postJSON<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+  return request<T>(path, {
+    method: 'POST',
+    signal,
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+}
+
+async function request<T>(path: string, init: RequestInit): Promise<T> {
+  const signal = init.signal
   let res: Response
   try {
-    res = await fetch(path, { signal, headers: { Accept: 'application/json' } })
+    res = await fetch(path, init)
   } catch (err) {
     if (signal?.aborted) throw err
     throw new ApiError(0, 'network', 'The store could not be reached. Check your connection and try again.')

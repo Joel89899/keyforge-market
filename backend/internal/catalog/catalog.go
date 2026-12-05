@@ -319,27 +319,51 @@ type Filters struct {
 }
 
 // Filters returns the options the store page offers, so the frontend does not hardcode platforms.
-func (s *Store) Filters(ctx context.Context) (Filters, error) {
-	f := Filters{Sorts: SortNames()}
-	load := func(table string) ([]FilterOption, error) {
-		// table is one of two constants below, never user input.
-		rows, err := s.db.Query(ctx, `SELECT t.slug, t.name, count(p.id) FROM `+table+` t
-			LEFT JOIN products p ON p.`+strings.TrimSuffix(table, "s")+`_id = t.id
-			GROUP BY t.id ORDER BY t.id`)
-		if err != nil {
-			return nil, err
-		}
-		return pgx.CollectRows(rows, func(r pgx.CollectableRow) (FilterOption, error) {
-			var o FilterOption
-			err := r.Scan(&o.Slug, &o.Name, &o.ProductCount)
-			return o, err
-		})
-	}
-	var err error
-	if f.Platforms, err = load("platforms"); err != nil {
+// facetSQL counts matching products per platform and per region. Every count follows the
+// search, price and stock filters; platform counts also follow the region filter and region counts
+// the platform filter, but neither follows its own, so the other choices in a group stay visible.
+// Parameters are numbered as in List.
+const facetSQL = baseCTE + `,
+matched AS (
+    SELECT platform_slug, region_slug
+    FROM (SELECT *, ` + searchScore + ` AS score FROM base) b
+    WHERE ` + searchMatch + `
+      AND ($5::int IS NULL OR from_price >= $5)
+      AND ($6::int IS NULL OR from_price <= $6)
+      AND (NOT $7 OR from_price IS NOT NULL)
+)
+SELECT 'platform', t.id, t.slug, t.name, (SELECT count(*) FROM matched m WHERE m.platform_slug = t.slug
+        AND (coalesce(cardinality($4::text[]), 0) = 0 OR m.region_slug = ANY($4)))
+FROM platforms t
+UNION ALL
+SELECT 'region', t.id, t.slug, t.name, (SELECT count(*) FROM matched m WHERE m.region_slug = t.slug
+        AND (coalesce(cardinality($3::text[]), 0) = 0 OR m.platform_slug = ANY($3)))
+FROM regions t
+ORDER BY 1, 2`
+
+// Filters lists the filter options with product counts for the current search and filters in p
+// (sort and page are ignored), plus the price range of all active offers.
+func (s *Store) Filters(ctx context.Context, p ListParams) (Filters, error) {
+	f := Filters{Sorts: SortNames(), Platforms: []FilterOption{}, Regions: []FilterOption{}}
+	rows, err := s.db.Query(ctx, facetSQL, p.Words, p.Query, p.Platforms, p.Regions, p.PriceMin, p.PriceMax, p.InStockOnly)
+	if err != nil {
 		return f, err
 	}
-	if f.Regions, err = load("regions"); err != nil {
+	for rows.Next() {
+		var kind string
+		var id int
+		var o FilterOption
+		if err := rows.Scan(&kind, &id, &o.Slug, &o.Name, &o.ProductCount); err != nil {
+			rows.Close()
+			return f, err
+		}
+		if kind == "platform" {
+			f.Platforms = append(f.Platforms, o)
+		} else {
+			f.Regions = append(f.Regions, o)
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return f, err
 	}
 	err = s.db.QueryRow(ctx, `SELECT coalesce(min(price_cents), 0), coalesce(max(price_cents), 0)

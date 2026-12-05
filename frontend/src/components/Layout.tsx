@@ -1,8 +1,10 @@
 import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { cartCount, useCart } from '../lib/cart'
 import { Logo } from './Logo'
 import { SearchBox } from './SearchBox'
 
 export function Layout() {
+  const count = cartCount(useCart())
   return (
     <>
       <a className="skip-link" href="#main">
@@ -16,6 +18,22 @@ export function Layout() {
           <SearchBox />
           <nav aria-label="Main" className="main-nav">
             <NavLink to="/store">Store</NavLink>
+            {/* The accessible name is built from the visible text ("Cart 6 keys"), so voice
+                control users can say what they see. */}
+            <NavLink to="/cart">
+              <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false">
+                <path d="M3 4h2.5l2.2 10.5h10.6L20.5 7H7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
+                <circle cx="9.5" cy="19" r="1.6" fill="currentColor" />
+                <circle cx="17" cy="19" r="1.6" fill="currentColor" />
+              </svg>
+              <span className="nav-label">Cart</span>
+              {count > 0 && (
+                <span className="cart-badge">
+                  {count}
+                  <span className="visually-hidden">{count === 1 ? ' key' : ' keys'}</span>
+                </span>
+              )}
+            </NavLink>
           </nav>
         </div>
       </header>

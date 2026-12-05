@@ -17,3 +17,6 @@ backend/bin/
 
 # assignment brief (Eneba document, not ours to publish)
 *.pdf
+
+# Playwright MCP snapshots and screenshots (chosen screenshots are copied to docs/screenshots)
+.playwright-mcp/

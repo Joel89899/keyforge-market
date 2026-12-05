@@ -37,14 +37,22 @@ cd frontend && npm run lint && npm run build && npx vitest run
 
 Browser checks (screenshots at 1440, 1024, 768 and 375 px, axe-core WCAG 2.2 AA scan, overflow,
 touch targets, console errors, keyboard search journey, reduced motion) run with Playwright against
-the dev server; see the header of `tools/ui-check.mjs`. Stage 5 results and screenshots are in
-[docs/screenshots/stage-5](docs/screenshots/stage-5).
+the dev server; see the header of `tools/ui-check.mjs`. Screenshots per stage are in
+[docs/screenshots](docs/screenshots). From Stage 6 the checks run through the Playwright MCP
+server in Claude Code (with the system Chromium).
 
 ## Frontend
 
-Pages so far: the homepage (sections from `/api/home`), the store with search, platform and
-region filters, sorting and pages (state kept in the URL, so results can be shared), and a basic
-product page. The header search suggests games as you type and handles typos (`eldn rng`).
+- **Homepage**: sections from `/api/home`, each loaded on its own.
+- **Store**: search, platform, region, price (euros) and in-stock filters, sorting and pages. All
+  of it is in the URL, so a filtered view can be shared: `/store?q=elden&platform=steam&price_to=40&in_stock=true`.
+  Filter counts follow the current search and the other filters.
+- **Product page**: compares every seller's offer (price, difference from the lowest, stock,
+  rating, sales, verified sellers), sortable by price or rating, with add to cart. On phones each
+  offer is a card with a full-width button.
+- **Cart** (`/cart`): kept in this browser only (offer ids and quantities). Prices, titles and
+  stock always come from `/api/cart/quote`; lines with too little stock or a withdrawn offer are
+  flagged and left out of the total. Checkout arrives with sign-in in the next stage.
 
 ## Demo account
 
@@ -59,7 +67,7 @@ store anything private there. You can also sign up with any address (no email is
 | GET | `/api/products` | Store listing. `q`, `platform` (repeatable), `region` (repeatable), `price_min`/`price_max` (cents), `in_stock=true`, `sort` (`relevance`, `popular`, `price_asc`, `price_desc`, `discount`, `newest`), `page`, `page_size` (max 48) |
 | GET | `/api/products/{slug}` | Product details, offers (cheapest in-stock first), other editions |
 | GET | `/api/search/suggest?q=` | Up to 6 matches for the header search |
-| GET | `/api/catalog/filters` | Platforms, regions, price range and sorts for the store page |
+| GET | `/api/catalog/filters` | Platforms and regions with counts, price range and sorts. Accepts the same search and filter parameters as `/api/products`; counts then follow them |
 | GET | `/api/home` | Homepage layout: enabled sections in order |
 | GET | `/api/home/sections/{id}` | One section's content |
 | POST | `/api/auth/signup` | `{email, password, display_name}`; creates the account and signs in (201) |
