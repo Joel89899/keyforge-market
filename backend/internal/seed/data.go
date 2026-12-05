@@ -128,6 +128,6 @@ type sectionRow struct {
 
 var homeSections = []sectionRow{
 	{"featured", "featured", "Featured", 10, `{"product_slug": "baldurs-gate-3-steam-global"}`},
-	{"best-sellers", "best_sellers", "Best sellers", 20, `{"limit": 8}`},
-	{"deals", "deals", "Top deals", 30, `{"limit": 8}`},
+	{"best-sellers", "best_sellers", "Best sellers", 20, `{"limit": 6}`},
+	{"deals", "deals", "Top deals", 30, `{"limit": 6}`},
 }

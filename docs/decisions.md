@@ -169,3 +169,39 @@ plan runs; several instances would need a shared store.
 The seed creates `demo@example.com` / `keyforge-demo-2027`, an ordinary user (the schema has no
 roles), documented in the README so reviewers can test checkout without signing up. The address
 is a reserved example domain and the password is public on purpose.
+
+## 17. Look: Eneba-inspired, original
+
+Reference: Eneba's homepage and search page, viewed in a browser on 5 December 2026 (violet page,
+white text, wide outlined search box, dark product cards with a struck-through list price, a big
+price and a green discount, yellow buttons). Kept: that family of colours and the store
+conventions buyers already know. Ours: the palette values, the typeface (Figtree, self-hosted,
+OFL; Eneba uses Metropolis), the key wordmark, the layout and the covers. No Eneba asset, image,
+icon or text is used, and the footer says the demo is not affiliated with Eneba.
+
+The one bold element is the generated box art: each product's two seeded hues meet on a hard
+diagonal, with the title in heavy type. White titles keep at least 4.68:1 contrast on the lighter
+half at every hue (computed over all 360 hues), so the covers stay readable whatever the seed.
+Covers are decorative (`aria-hidden`); the title is always in the text below.
+
+Deliberately avoided: all-caps labels, middle-dot separators, arrows on buttons, carousels,
+animated prices. One motion only: the featured cover fades and grows in on load, and is off under
+`prefers-reduced-motion`.
+
+## 18. Homepage rendering follows the backend
+
+The frontend asks `/api/home` for the section list, then loads each section on its own, so a slow
+or failing section shows its own error and retry without blocking the rest. Kinds it does not know
+are skipped, so the backend can add a kind first. Rails take their length from the section's
+`limit` setting; it was lowered from 8 to 6 so rails fill whole rows (6 across on desktop, 3 on
+tablets, a sideways row on phones). "Shop by platform" is navigation built from
+`/api/catalog/filters`, not a configured section.
+
+## 19. Store state lives in the URL
+
+Search text, platform and region filters, sort and page are query parameters (`/store?q=gta&platform=steam`),
+so results can be bookmarked, shared and restored with Back, and homepage links ("See all top
+deals", platform shortcuts) are plain links. The header search box is an ARIA 1.2 combobox:
+suggestions after two characters with a 150 ms pause, arrow keys to choose, Enter to open the
+highlighted game or search the store, Escape to close then clear. Older requests are cancelled so
+a slow answer cannot replace a newer one.

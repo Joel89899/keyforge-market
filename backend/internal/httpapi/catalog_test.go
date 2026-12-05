@@ -367,8 +367,12 @@ func TestHomeSectionsAreDataDriven(t *testing.T) {
 		Data struct{ Products []catalog.ProductSummary } `json:"data"`
 	}
 	get(t, srv, "/api/home/sections/deals", http.StatusOK, &deals)
-	if deals.Kind != "deals" || len(deals.Data.Products) != 8 {
-		t.Fatalf("deals: kind %q, %d products", deals.Kind, len(deals.Data.Products))
+	var limit int
+	if err := pool.QueryRow(context.Background(), `SELECT (config->>'limit')::int FROM home_sections WHERE id = 'deals'`).Scan(&limit); err != nil {
+		t.Fatal(err)
+	}
+	if deals.Kind != "deals" || limit < 2 || len(deals.Data.Products) != limit {
+		t.Fatalf("deals: kind %q, %d products, configured limit %d", deals.Kind, len(deals.Data.Products), limit)
 	}
 	for i := 1; i < len(deals.Data.Products); i++ {
 		if *deals.Data.Products[i-1].DiscountPercent < *deals.Data.Products[i].DiscountPercent {
@@ -415,12 +419,14 @@ func TestBestSellersFollowPaidOrders(t *testing.T) {
 		return false
 	}
 
-	// The least popular product, and how many units it needs to overtake 8th place.
+	// The least popular product, and how many units it needs to overtake the last place shown
+	// (the section's configured limit).
 	var target string
 	var gap int
 	if err := pool.QueryRow(ctx, `SELECT
 		(SELECT slug FROM products ORDER BY seeded_sales_count, id LIMIT 1),
-		(SELECT seeded_sales_count FROM products ORDER BY seeded_sales_count DESC, id LIMIT 1 OFFSET 7)
+		(SELECT seeded_sales_count FROM products ORDER BY seeded_sales_count DESC, id LIMIT 1
+		   OFFSET (SELECT (config->>'limit')::int - 1 FROM home_sections WHERE id = 'best-sellers'))
 		 - (SELECT min(seeded_sales_count) FROM products) + 1`).Scan(&target, &gap); err != nil {
 		t.Fatal(err)
 	}

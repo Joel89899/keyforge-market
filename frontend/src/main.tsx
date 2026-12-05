@@ -1,10 +1,28 @@
+import '@fontsource-variable/figtree/wght.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import './index.css'
-import App from './App.tsx'
+import { createBrowserRouter, RouterProvider } from 'react-router'
+import { Layout } from './components/Layout'
+import { Home } from './pages/Home'
+import { NotFound } from './pages/NotFound'
+import { Product } from './pages/Product'
+import { Store } from './pages/Store'
+import './styles/app.css'
+
+const router = createBrowserRouter([
+  {
+    element: <Layout />,
+    children: [
+      { index: true, element: <Home /> },
+      { path: 'store', element: <Store /> },
+      { path: 'product/:slug', element: <Product /> },
+      { path: '*', element: <NotFound /> },
+    ],
+  },
+])
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <RouterProvider router={router} />
   </StrictMode>,
 )

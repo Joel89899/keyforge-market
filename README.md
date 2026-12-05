@@ -29,6 +29,23 @@ cd backend && TEST_DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1
 
 Health check: `curl localhost:8081/api/health`
 
+Frontend checks:
+
+```bash
+cd frontend && npm run lint && npm run build && npx vitest run
+```
+
+Browser checks (screenshots at 1440, 1024, 768 and 375 px, axe-core WCAG 2.2 AA scan, overflow,
+touch targets, console errors, keyboard search journey, reduced motion) run with Playwright against
+the dev server; see the header of `tools/ui-check.mjs`. Stage 5 results and screenshots are in
+[docs/screenshots/stage-5](docs/screenshots/stage-5).
+
+## Frontend
+
+Pages so far: the homepage (sections from `/api/home`), the store with search, platform and
+region filters, sorting and pages (state kept in the URL, so results can be shared), and a basic
+product page. The header search suggests games as you type and handles typos (`eldn rng`).
+
 ## Demo account
 
 Sign in with **demo@example.com** / **keyforge-demo-2027** to try checkout without creating an account.
