@@ -12,7 +12,7 @@ test('order history lists paid and declined orders; only the paid one reveals a 
   await page.getByRole('button', { name: /^Pay €/ }).click()
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/)
 
-  await page.getByRole('link', { name: 'Orders' }).click()
+  await page.getByRole('link', { name: 'Orders', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Your orders' })).toBeVisible()
   const rows = page.getByRole('list', { name: 'Orders' }).getByRole('listitem')
   await expect(rows).toHaveCount(2)

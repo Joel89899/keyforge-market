@@ -376,3 +376,17 @@ unit test for that header shape. `TRUST_PROXY=false` is not a real fallback ther
 would see only the proxy's address, so all visitors would share one rate-limit budget and one
 visitor could block sign-up and sign-in for everyone.
 
+
+## 34. Motion answers the buyer, nothing else moves
+
+Four motions, each a reply to something the buyer did, all in CSS with no motion library. On a
+real pointer, hovering or keyboard-focusing a product card grows its cover to 104% inside the
+card's clipped frame, overshooting slightly before it settles, so the card and its neighbours
+never move. Touch screens get none of it (`hover: hover` and `pointer: fine`). The header cart
+badge pops once when the count goes up (not on page load, not when it goes down); the number is
+the new one at once. The add-to-cart message fades and scales in, and replays on every add. A
+revealed key pops in, settles, and its dashed border glows briefly; focus still moves to Copy.
+
+Nothing autoplays, loops, slides sideways, bounces or reacts to scrolling, and prices and totals
+never animate. With reduced motion, every movement is off: the cover stays still, and the other
+three become fades or a fading ring, so each change is still visible.

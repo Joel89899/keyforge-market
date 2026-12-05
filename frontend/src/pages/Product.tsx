@@ -22,6 +22,8 @@ export function Product() {
   // When adding fills an offer's limit its button disappears; move focus to the note that
   // replaces it so keyboard users are not dropped to the top of the page.
   const focusNote = useRef<number | null>(null)
+  // Each message gets a new id so the visible note remounts and its entrance plays on every add.
+  const feedbackId = useRef(0)
   useEffect(() => {
     if (focusNote.current === null) return
     document.getElementById(`offer-note-${focusNote.current}`)?.focus()
@@ -50,9 +52,9 @@ export function Product() {
       const q = r.lines.find((l) => l.offerId === o.id)?.quantity ?? 0
       if (at === 'offers' && q >= Math.min(o.stock, MAX_QUANTITY)) focusNote.current = o.id
       const n = cartCount(r.lines)
-      setFeedback({ at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
+      setFeedback({ id: ++feedbackId.current, at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
     } else {
-      setFeedback({ at, ok: false, text: refusal(r.outcome, o) })
+      setFeedback({ id: ++feedbackId.current, at, ok: false, text: refusal(r.outcome, o) })
     }
   }
 
@@ -90,7 +92,7 @@ export function Product() {
           ) : (
             <p className="buy-box-note">Every seller is sold out of this edition.{p.editions.length > 0 && ' Other editions are listed below.'}</p>
           )}
-          {feedback?.at === 'top' && <CartFeedback feedback={feedback} />}
+          {feedback?.at === 'top' && <CartFeedback key={feedback.id} feedback={feedback} />}
           <p className="product-description">{p.description}</p>
         </div>
       </div>
@@ -146,7 +148,7 @@ export function Product() {
             )
           })}
         </ol>
-        {feedback?.at === 'offers' && <CartFeedback feedback={feedback} />}
+        {feedback?.at === 'offers' && <CartFeedback key={feedback.id} feedback={feedback} />}
       </section>
 
       {p.editions.length > 0 && (
@@ -178,7 +180,7 @@ function refusal(outcome: AddOutcome, o: Offer): string {
   }
 }
 
-type Feedback = { text: string; ok: boolean; at: 'top' | 'offers' }
+type Feedback = { id: number; text: string; ok: boolean; at: 'top' | 'offers' }
 
 // The visible message, shown next to the button that was used (the live region above speaks it).
 function CartFeedback({ feedback }: { feedback: Feedback }) {

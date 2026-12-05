@@ -547,6 +547,22 @@ select {
   filter: grayscale(0.7) brightness(0.8);
 }
 
+/* Hover response on devices with a real pointer only: the cover grows inside the card's clipped
+   frame, so the card and its neighbours keep their size and place. Entering overshoots a touch
+   and settles; leaving eases straight back, a little faster. With reduced motion the cover
+   stays still; the border and underline still mark the hovered card. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .card .cover {
+    transition: transform 180ms ease-out;
+  }
+
+  .card:hover .cover,
+  .card:has(.card-link:focus-visible) .cover {
+    transform: scale(1.04);
+    transition: transform 320ms cubic-bezier(0.3, 1.35, 0.5, 1);
+  }
+}
+
 .card-skeleton .cover {
   background: var(--panel-raised);
 }
@@ -958,6 +974,25 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+/* Added when the count goes up (Layout remounts the badge so it replays on every add). The
+   number is already the new one; only the badge moves. */
+.cart-badge-pop {
+  animation: badge-pop 320ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes badge-pop {
+  40% {
+    transform: scale(1.25);
+  }
+}
+
+/* Reduced-motion stand-in: a yellow ring that fades, no movement. */
+@keyframes badge-ring {
+  from {
+    box-shadow: 0 0 0 5px rgb(255 210 63 / 0.6);
+  }
+}
+
 /* ---------- store filters ---------- */
 
 .store-layout {
@@ -1188,6 +1223,25 @@ select {
 
 .cart-feedback-refused {
   border-color: var(--danger);
+}
+
+/* Product.tsx remounts the message on every add, so each click is acknowledged. */
+.cart-feedback {
+  transform-origin: left center;
+  animation: feedback-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes feedback-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 .offers-head {
@@ -1957,6 +2011,27 @@ code {
   font-size: var(--step-1);
   font-weight: 700;
   letter-spacing: 0.04em;
+  /* Delivery moment: the code pops in, overshoots once and settles while its border glows. */
+  animation:
+    key-in 380ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    key-glow 900ms ease-out;
+}
+
+@keyframes key-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+@keyframes key-glow {
+  from {
+    box-shadow: 0 0 0 6px rgb(255 210 63 / 0.35);
+  }
 }
 
 .key-copied {
@@ -2131,5 +2206,21 @@ code {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+
+  /* State changes still need to read as changes: fades and a fading ring, never movement.
+     A class beats the universal selector above, so these win among the !important rules. */
+  .cart-feedback {
+    animation: fade-in 150ms ease-out !important;
+  }
+
+  .cart-badge-pop {
+    animation: badge-ring 600ms ease-out !important;
+  }
+
+  .key-code {
+    animation:
+      fade-in 200ms ease-out,
+      key-glow 900ms ease-out !important;
   }
 }

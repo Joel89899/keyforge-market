@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Link, NavLink, Outlet, ScrollRestoration, useNavigate } from 'react-router'
 import { useAuth } from '../lib/useAuth'
 import { cartCount, useCart } from '../lib/cart'
@@ -6,6 +7,14 @@ import { SearchBox } from './SearchBox'
 
 export function Layout() {
   const count = cartCount(useCart())
+  // Count every rise in the cart count (not the first render, not removals). The badge is keyed
+  // by it, so each add remounts it and its pop replays; the number shows the new count at once.
+  const [shownCount, setShownCount] = useState(count)
+  const [rises, setRises] = useState(0)
+  if (count !== shownCount) {
+    setShownCount(count)
+    if (count > shownCount) setRises(rises + 1)
+  }
   const { state, signOut } = useAuth()
   const navigate = useNavigate()
   return (
@@ -31,7 +40,7 @@ export function Layout() {
               </svg>
               <span className="nav-label">Cart</span>
               {count > 0 && (
-                <span className="cart-badge">
+                <span key={rises} className={rises > 0 ? 'cart-badge cart-badge-pop' : 'cart-badge'}>
                   {count}
                   <span className="visually-hidden">{count === 1 ? ' key' : ' keys'}</span>
                 </span>
