@@ -35,6 +35,16 @@ Frontend checks:
 cd frontend && npm run lint && npm run build && npx vitest run
 ```
 
+End-to-end tests (Playwright, desktop 1280 px and mobile 375 px). They start their own API on
+:8091 against a separate `keyforge_e2e` database (created and reseeded on every run, with a
+random key encryption key) and Vite on :5174, so the dev database is not touched. Postgres must
+be running; Chromium is taken from `CHROMIUM` or `/usr/bin/chromium`, else Playwright's own
+(`npx playwright install chromium`):
+
+```bash
+cd frontend && npx playwright test
+```
+
 Browser checks (screenshots at 1440, 1024, 768 and 375 px, axe-core WCAG 2.2 AA scan, overflow,
 touch targets, console errors, keyboard search journey, reduced motion) run with Playwright against
 the dev server; see the header of `tools/ui-check.mjs`. Screenshots per stage are in
@@ -52,7 +62,17 @@ server in Claude Code (with the system Chromium).
   offer is a card with a full-width button.
 - **Cart** (`/cart`): kept in this browser only (offer ids and quantities). Prices, titles and
   stock always come from `/api/cart/quote`; lines with too little stock or a withdrawn offer are
-  flagged and left out of the total. Checkout arrives with sign-in in the next stage.
+  flagged and left out of the total. "Check out" leads to checkout, through sign-in for guests.
+  Signing in or up keeps the cart.
+- **Sign in and sign up** (`/signin`, `/signup`): return to the page that asked (only paths on
+  this site). The sign-in page shows the demo account and can fill it in.
+- **Checkout** (`/checkout`, signed in): order summary priced by the API and a simulated card
+  payment. Test cards: `4242 4242 4242 4242` pays, `4000 0000 0000 0002` is declined; any future
+  expiry and any 3 digits. Card details stay in the page's memory and are sent once; nothing about
+  the card is stored in the browser. A declined card keeps the cart for another try.
+- **Orders** (`/orders`, `/orders/{id}`): history with paid and declined orders. Keys of a paid
+  order are shown one at a time with "Reveal key", only to the owner; the code is never stored in
+  the browser.
 
 ## Demo account
 

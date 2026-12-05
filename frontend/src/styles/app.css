@@ -1538,6 +1538,470 @@ select {
   }
 }
 
+/* ---------- accounts, checkout and orders (stage 7) ---------- */
+
+.nav-button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.nav-button:hover {
+  border-bottom-color: var(--line-strong);
+}
+
+.button-block {
+  width: 100%;
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.auth-page {
+  display: grid;
+  grid-template-columns: minmax(0, 440px) minmax(0, 360px);
+  grid-template-areas:
+    'title title'
+    'reason reason'
+    'form aside';
+  gap: 0 48px;
+  padding-block: 8px 48px;
+}
+
+.auth-page > h1 {
+  grid-area: title;
+}
+
+.auth-reason {
+  grid-area: reason;
+  margin: 0 0 20px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--info);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.auth-form {
+  grid-area: form;
+}
+
+.auth-form,
+.pay-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.auth-aside {
+  grid-area: aside;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.demo-account {
+  padding: 18px 20px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--action);
+  border-radius: var(--radius-m);
+}
+
+.demo-account h2 {
+  font-size: var(--step-0);
+  margin-bottom: 6px;
+}
+
+.demo-account p {
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+code {
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 0.95em;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.field label,
+.expiry legend,
+.expiry-row span {
+  font-weight: 700;
+}
+
+.field-hint {
+  color: var(--muted);
+  font-size: var(--step--1);
+  margin: 0;
+}
+
+.field input,
+.expiry select {
+  min-height: 48px;
+  width: 100%;
+  padding: 0 14px;
+  background: var(--bg-deep);
+  border: 2px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-size: var(--step-0);
+}
+
+.field input:focus,
+.expiry select:focus {
+  border-color: var(--action);
+}
+
+.field-invalid input,
+.expiry select[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+
+.field .field-error {
+  margin: 0;
+}
+
+.field input.input-short {
+  max-width: 120px;
+}
+
+.form-error {
+  margin: 0;
+  padding: 12px 16px;
+  background: #3d0f3a;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-s);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.form-error a {
+  color: var(--text);
+}
+
+.expiry {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.expiry legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 0;
+}
+
+.expiry-row {
+  clear: both;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 140px));
+  gap: 12px;
+}
+
+.expiry-row label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.expiry-row span {
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+
+.checkout-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
+  gap: 32px;
+  align-items: start;
+  padding-bottom: 48px;
+}
+
+.checkout-summary,
+.checkout-pay {
+  padding: 20px 24px;
+}
+
+.checkout-summary h2,
+.checkout-pay h2 {
+  font-size: var(--step-1);
+  margin-bottom: 14px;
+}
+
+.summary-lines {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+
+.summary-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'title price'
+    'meta price';
+  gap: 2px 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.summary-title {
+  grid-area: title;
+  font-weight: 700;
+}
+
+.summary-lines .offer-meta {
+  grid-area: meta;
+}
+
+.summary-price {
+  grid-area: price;
+  align-self: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-total {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--step-1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.summary-edit {
+  margin: 8px 0 0;
+}
+
+.test-cards code {
+  white-space: nowrap;
+}
+
+.test-cards {
+  margin-bottom: 18px;
+  padding: 12px 14px;
+  border-left: 4px solid var(--info);
+  background: var(--bg-deep);
+  color: var(--muted);
+}
+
+.pay-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.breadcrumb-back {
+  margin: 0 0 4px;
+}
+
+.order-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 16px;
+}
+
+.order-head p {
+  margin: 0;
+}
+
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-s);
+  border: 2px solid currentColor;
+  font-weight: 800;
+  width: fit-content;
+}
+
+.order-paid {
+  color: var(--good);
+}
+
+.order-failed {
+  color: var(--danger);
+}
+
+.order-confirmed {
+  margin: 0 0 12px;
+  padding: 12px 16px;
+  border-left: 4px solid var(--good);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.order-failed-note {
+  color: var(--muted);
+}
+
+.order-items,
+.order-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.order-item {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.order-item-title {
+  font-size: var(--step-1);
+  margin-bottom: 4px;
+}
+
+.order-item-title a {
+  text-decoration: none;
+}
+
+.order-item-title a:hover {
+  text-decoration: underline;
+}
+
+.order-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 24px;
+  padding: 16px 20px;
+}
+
+.order-row p {
+  margin: 0;
+}
+
+.order-row-items {
+  margin-top: 6px !important;
+}
+
+.order-row-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  text-align: right;
+}
+
+.order-row-total {
+  font-size: var(--step-1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.key-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  background: var(--bg-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+}
+
+.key-row p {
+  margin: 0;
+}
+
+.key-label {
+  font-weight: 700;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.key-code {
+  padding: 8px 12px;
+  background: var(--panel);
+  border: 2px dashed var(--action);
+  border-radius: var(--radius-s);
+  font-size: var(--step-1);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.key-copied {
+  color: var(--good);
+  font-weight: 700;
+  min-width: 4em;
+}
+
+@media (max-width: 900px) {
+  .auth-page {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'title' 'reason' 'form' 'aside';
+    max-width: 520px;
+    margin-inline: auto;
+    row-gap: 0;
+  }
+
+  .auth-aside {
+    margin-top: 28px;
+  }
+
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+}
+
+@media (max-width: 640px) {
+  .checkout-summary,
+  .checkout-pay {
+    padding: 16px;
+  }
+
+  .order-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-row-side {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    text-align: left;
+  }
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 900px) {
@@ -1599,12 +2063,38 @@ select {
 
 }
 
-/* Phones: logo, Store and the cart with its count must fit on one row at 360px. */
-@media (max-width: 420px) {
+@media (max-width: 640px) {
+  /* Phones: brand on top, then search, then the menu as one full-width row. */
   .header-row {
-    column-gap: 4px;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: 'brand' 'search' 'nav';
+    gap: 8px;
+    padding-block: 10px 0;
   }
 
+  .main-nav {
+    justify-content: space-between;
+    border-top: 1px solid var(--line);
+    margin-inline: calc(var(--gutter) * -1);
+    padding-inline: calc(var(--gutter) - 8px);
+  }
+
+  .main-nav a,
+  .nav-button {
+    white-space: nowrap;
+  }
+
+  .main-nav .nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+  }
+}
+
+/* Small phones: the menu row has up to four items; keep them on one line at 360px. */
+@media (max-width: 420px) {
   .logo {
     gap: 8px;
   }
@@ -1617,8 +2107,20 @@ select {
     gap: 0;
   }
 
-  .main-nav a {
+  .main-nav a,
+  .nav-button {
     padding-inline: 8px;
+  }
+}
+
+/* The smallest phones: the cart keeps its icon and count; its name stays "Cart" for screen readers. */
+@media (max-width: 359px) {
+  .main-nav .nav-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 

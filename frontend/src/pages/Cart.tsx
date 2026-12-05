@@ -1,36 +1,18 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
-import { ApiError, postJSON, type Quote, type QuoteLine } from '../lib/api'
+import type { QuoteLine } from '../lib/api'
+import { useQuote } from '../lib/useQuote'
 import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
 import { formatEUR } from '../lib/money'
 import { useDocumentTitle } from '../lib/useApi'
 
-type QuoteState = { key: string; quote?: Quote; error?: ApiError }
 
 // The cart is stored in this browser; every price, title and stock figure shown here comes from
 // the server's quote, so nothing stored in the browser can change what is charged.
 export function Cart() {
   useDocumentTitle('Cart')
   const lines = useCart()
-  const key = JSON.stringify(lines)
-  const [state, setState] = useState<QuoteState | null>(null)
-  const [attempt, setAttempt] = useState(0)
-
-  useEffect(() => {
-    const items = (JSON.parse(key) as CartLine[]).map((l) => ({ offer_id: l.offerId, quantity: l.quantity }))
-    if (items.length === 0) return
-    const ctrl = new AbortController()
-    postJSON<Quote>('/api/cart/quote', { items }, ctrl.signal).then(
-      (quote) => setState({ key, quote }),
-      (err: unknown) => {
-        if (!ctrl.signal.aborted) setState({ key, error: err instanceof ApiError ? err : new ApiError(0, 'unknown', 'Something went wrong.') })
-      },
-    )
-    return () => ctrl.abort()
-  }, [key, attempt])
-
-  const current = state?.key === key ? state : null
-  const quote = current?.quote ?? state?.quote // keep the last quote on screen while re-pricing
+  const { current, quote, retry } = useQuote(lines)
   const update = (next: CartLine[]) => writeCart(next)
 
   if (lines.length === 0) {
@@ -55,7 +37,7 @@ export function Cart() {
       {current?.error && (
         <div className="load-error" role="alert">
           <p>Prices could not be checked. {current.error.message}</p>
-          <button type="button" className="button button-secondary" onClick={() => setAttempt((a) => a + 1)}>Try again</button>
+          <button type="button" className="button button-secondary" onClick={retry}>Try again</button>
         </div>
       )}
 
@@ -78,7 +60,12 @@ export function Cart() {
               <div><dt>Total</dt><dd className="cart-total">{formatEUR(quote.total_cents)}</dd></div>
             </dl>
             {!quote.purchasable && <p className="field-error">Some lines need a change before you can buy them. They are not counted in the total.</p>}
-            <p className="cart-note">Prices and stock are checked again when you pay. Payment is simulated with test cards.</p>
+            {quote.purchasable && current ? (
+              <Link to="/checkout" className="button button-primary button-block">Check out</Link>
+            ) : (
+              <p className="cart-note">Fix the lines marked above to check out.</p>
+            )}
+            <p className="cart-note">Prices and stock are checked again when you pay. Payment is simulated with test cards; no real money is taken.</p>
           </aside>
         </div>
       )}

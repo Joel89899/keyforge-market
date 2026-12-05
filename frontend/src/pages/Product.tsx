@@ -127,7 +127,7 @@ export function Product() {
                 </div>
                 <div className="offer-action">
                   {o.in_stock && qty < Math.min(o.stock, MAX_QUANTITY) && (
-                    <button type="button" className={qty ? 'button button-secondary' : 'button button-primary'} onClick={() => add(o, 'offers')}
+                    <button type="button" className={o.id === lowest?.id && !qty ? 'button button-primary' : 'button button-secondary'} onClick={() => add(o, 'offers')}
                       aria-label={`${qty ? 'Add another' : 'Add to cart'}: ${p.title} from ${o.seller.name}, ${formatEUR(o.price_cents)}`}>
                       {qty ? 'Add another' : 'Add to cart'}
                     </button>

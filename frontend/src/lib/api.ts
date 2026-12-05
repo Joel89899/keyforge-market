@@ -57,11 +57,14 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: string
   readonly fields: Record<string, string>
-  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}) {
+  /** The whole error response, for errors that carry more (a declined checkout returns the order). */
+  readonly body: unknown
+  constructor(status: number, code: string, message: string, fields: Record<string, string> = {}, body: unknown = null) {
     super(message)
     this.status = status
     this.code = code
     this.fields = fields
+    this.body = body
   }
 }
 
@@ -82,13 +85,39 @@ export function getJSON<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 /** POSTs JSON. The browser adds the Origin header the API's cross-site check requires. */
-export function postJSON<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
+export function postJSON<T>(path: string, body: unknown, signal?: AbortSignal, headers: Record<string, string> = {}): Promise<T> {
   return request<T>(path, {
     method: 'POST',
     signal,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
   })
+}
+
+// ---------- orders ----------
+
+export type KeyRef = { id: string; revealed_at: string | null }
+export type OrderItem = {
+  id: string
+  offer_id: number
+  product_slug: string
+  product_title: string
+  platform_name: string
+  region_name: string
+  seller_name: string
+  unit_price_cents: number
+  quantity: number
+  keys: KeyRef[] // ids only; codes come from the reveal endpoint
+}
+export type Order = {
+  id: string
+  status: 'paid' | 'failed'
+  total_cents: number
+  currency: string
+  created_at: string
+  paid_at: string | null
+  decline_reason?: string
+  items: OrderItem[]
 }
 
 async function request<T>(path: string, init: RequestInit): Promise<T> {
@@ -102,7 +131,8 @@ async function request<T>(path: string, init: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { error?: { code: string; message: string; fields?: Record<string, string> } } | null
-    throw new ApiError(res.status, body?.error?.code ?? 'http_' + res.status, body?.error?.message ?? 'The request failed.', body?.error?.fields)
+    throw new ApiError(res.status, body?.error?.code ?? 'http_' + res.status, body?.error?.message ?? 'The request failed.', body?.error?.fields, body)
   }
+  if (res.status === 204) return undefined as T
   return (await res.json()) as T
 }

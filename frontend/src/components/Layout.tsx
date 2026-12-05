@@ -1,10 +1,13 @@
-import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router'
+import { Link, NavLink, Outlet, ScrollRestoration, useNavigate } from 'react-router'
+import { useAuth } from '../lib/useAuth'
 import { cartCount, useCart } from '../lib/cart'
 import { Logo } from './Logo'
 import { SearchBox } from './SearchBox'
 
 export function Layout() {
   const count = cartCount(useCart())
+  const { state, signOut } = useAuth()
+  const navigate = useNavigate()
   return (
     <>
       <a className="skip-link" href="#main">
@@ -34,6 +37,13 @@ export function Layout() {
                 </span>
               )}
             </NavLink>
+            {state.status === 'user' && <NavLink to="/orders">Orders</NavLink>}
+            {state.status === 'user' && (
+              <button type="button" className="nav-button" onClick={async () => { await signOut(); navigate('/') }}>
+                Sign out
+              </button>
+            )}
+            {state.status === 'guest' && <NavLink to="/signin">Sign in</NavLink>}
           </nav>
         </div>
       </header>

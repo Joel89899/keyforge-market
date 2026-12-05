@@ -234,3 +234,66 @@ phones the same item stacks as a card with a full-width button. Sold-out offers 
 the end. "Add lowest price to cart" near the top covers the common case. When an offer's limit is
 reached its button is replaced by a note ("The last key is in your cart") and keyboard focus moves
 to that note.
+
+## 23. Idempotency keys in the browser
+
+One key covers one attempt to buy one cart (`src/lib/checkoutAttempt.ts`, unit-tested). The page
+makes a key when Pay is pressed and keeps it in memory only. It reuses the key only while the
+outcome is unknown: no response (network failure) or a 5xx. Retrying then cannot buy twice,
+because the server replays the order that key already made. Any definite answer ends the attempt:
+paid (201, or 200 on a replay) clears the cart and opens the order; declined (402) keeps the cart,
+and the next Pay uses a new key, since retrying the old key would only replay the decline; 409
+(stock or offer changed) re-prices the cart and names the item. A changed cart always gets a new
+key, so the server's 422 for "same key, different cart" cannot happen from this page. The e2e
+test checks the headers of a decline followed by a paid retry: two valid, different keys.
+
+## 24. Sign-in screens and the cart
+
+The session stays an HttpOnly cookie; the page learns who is signed in from `/api/auth/me` once
+on load. The cart lives in browser storage, apart from the session, so signing in, signing up or
+out never touches it: a guest who presses Check out is sent to `/signin?next=/checkout` with the
+note "Your cart is kept", and comes back to the same cart. `next` is accepted only as a path on
+this site (no `//host`, backslashes or other schemes; `src/lib/returnPath.ts`, unit-tested),
+so the sign-in page cannot be used to send people elsewhere. Errors appear next to their fields,
+and focus moves to the first problem after a failed submit. The move happens in an effect, after
+React has drawn the message; a timer could run before the message exists, and the first version
+did exactly that. Wrong email or password gives one message for both, as the API does.
+
+## 25. Card details and key codes stay out of storage
+
+The card form is ordinary React state. Its values are sent once to `POST /api/orders` and never
+written to `localStorage`, `sessionStorage` or the URL. After a decline the number and security
+code fields are cleared. The e2e test reads both storages after a purchase to check no card digits
+are there. Key codes are fetched one at a time with the owner's "Reveal key" (POST, never
+prefetched or cached) and held only in that component; leaving the page forgets them. Declined
+orders show no key rows at all, and the API returns 404 for keys of an order that is not paid or
+not yours. A stranger opening an order link sees "Order not found": the page gives no hint that
+the order exists.
+
+## 26. End-to-end test setup
+
+Playwright starts its own API (port 8091) on a separate `keyforge_e2e` database, reseeded on each
+run with a random encryption key, plus Vite on 5174 pointing at it, so the tests never depend on
+or change the dev data. Every test signs up its own account; only the sign-in tests use the
+shared demo account. The API's sign-up limit is 10 an hour per IP, which the whole suite passes
+from one machine, so the e2e server alone runs with `TRUST_PROXY=true` and each browser context
+sends its own made-up `X-Forwarded-For`. The limit itself is covered by the Go tests. The suite
+runs twice, as a 1280 px desktop and as a 375 px phone, and includes a keyboard-only purchase
+(Tab, arrow keys and Enter, checking where focus lands after each message) and the owner-only
+rules: another account gets 404 for the order page, the order API and the reveal API; a visitor
+who is not signed in is sent to sign in and gets 401 from the reveal API.
+
+## 27. Offer buttons
+
+The "Add to cart" button of the lowest-priced offer in stock stays yellow (the same offer that
+"Add lowest price to cart" picks); every other offer's button is outlined. Both kinds have the
+same size (at least 44 px tall), the same accessible name pattern ("Add to cart: game from seller,
+price") and the same behaviour, which the e2e test checks by adding from an outlined button. With
+two offers at the same lowest price only one is yellow; both say "Lowest price".
+
+## 28. Phone header
+
+With Orders and Sign out the header has four items. On screens up to 640 px the menu moves to its
+own full-width row under the search box, with visible labels; below 360 px the cart keeps its
+icon and count, and its name stays "Cart" for screen readers. It stays on one line with 44 px
+targets from 320 to 768 px.

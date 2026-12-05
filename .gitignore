@@ -20,3 +20,5 @@ backend/bin/
 
 # Playwright MCP snapshots and screenshots (chosen screenshots are copied to docs/screenshots)
 .playwright-mcp/
+frontend/test-results/
+frontend/playwright-report/
