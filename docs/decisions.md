@@ -11,10 +11,9 @@ make the checkout's locking easy to read. Cost: more code for plain CRUD than a 
 
 ## 2. One origin for API and frontend
 
-Planned for production: the Go server serves `/api/*` and the built React app, so session cookies
-stay first-party and no CORS configuration is needed. In development Vite proxies `/api` to Go,
-which gives the same single origin. Serving the built app is not implemented yet; it is the first
-deployment step in the README.
+In production the Go server serves `/api/*` and the built React app (`STATIC_DIR`, decision 32),
+so session cookies stay first-party and no CORS configuration is needed. In development Vite
+proxies `/api` to Go, which gives the same single origin.
 
 ## 3. Money as integer cents, EUR only
 
@@ -333,6 +332,44 @@ the user's unrelated projects. The exporter now leaves out both the input and th
 call that touches those private locations, keeping only its one-line summary. It also redacts a
 list of private names kept in a file outside version control. The independent checker applies
 the same redactions and the same handling of pasted text. Shell commands and command output
-(including stderr) are no longer exported as user prompts. Older commits still contain the
-earlier transcripts; the README lists the history rewrite needed before the repository is
-published.
+(including stderr) are no longer exported as user prompts. The earlier transcripts were then
+removed from the local history with `git filter-repo` (approved, before anything was published):
+the stage commits keep their code unchanged, and the transcript exists only from the commit that
+regenerated it.
+
+## 32. Serving the built app
+
+With `STATIC_DIR` set (the image sets `/app/dist`), every path outside `/api` is served from the
+Vite build. Files are served as they are; a path without a file extension that is not a file
+(`/product/x`, `/orders/y`) gets `index.html`, so a deep link or a reload works. A missing path
+that looks like a file (`/assets/old.js`) is a 404, never HTML, so a stale page fails clearly
+instead of running HTML as a script, and directories are never listed. Unknown `/api` paths
+keep their JSON 404. Vite puts a content hash in every asset name, so `/assets/*` is cached for a
+year as immutable, while `index.html` is revalidated on every load and a new release shows up at
+once. The server refuses to start when `STATIC_DIR` has no `index.html`.
+
+The app's pages carry a Content-Security-Policy that allows only this origin (`script-src 'self'`,
+`style-src 'self'`, no inline scripts, `frame-ancestors 'none'`). React sets the covers' inline
+styles through the DOM style API, which the policy allows, so `'unsafe-inline'` is not needed. A
+browser run of the full purchase on the built app recorded no policy violations. Go tests cover
+routes, assets, caching, missing files, directories, path traversal and the API's 404.
+
+## 33. Deployment: one image, Render and Neon
+
+The Dockerfile builds the frontend with Node, the server and seed binaries with Go (static, no
+cgo), and copies them with `dist` into a distroless image that runs as a non-root user and has no
+shell. `.dockerignore` admits only `backend/` and `frontend/` sources, so `.env`, the private
+transcript patterns, docs and git history can never enter an image. The image is 40 MB.
+
+Render (free web service, `render.yaml`) builds that image and runs a health check on
+`/api/health`. Neon (free plan) is the database. The server uses one `DATABASE_URL` for migrations
+and queries, and goose takes a session-level advisory lock while migrating, which Neon's pooled
+connections do not support, so the direct connection string is used. The free tiers fit a demo:
+Render sleeps after 15 idle minutes (about a minute to wake) and has no shell, so the seed runs
+once from a laptop with the same encryption key; Neon suspends its compute after 5 idle minutes.
+
+Render's documentation does not describe its `X-Forwarded-For` header. `TRUST_PROXY=true` assumes
+the client address is the header's last entry, which is unverified; the README gives a check to
+run after the first deploy, and `TRUST_PROXY=false` is the fallback (all visitors would then
+share the proxy's address for rate limits, which is safe but stricter).
+

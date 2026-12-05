@@ -1,9 +1,12 @@
-// Command server runs the marketplace JSON API.
+// Command server runs the marketplace JSON API and, when STATIC_DIR is set, serves the built
+// frontend from the same origin.
 package main
 
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -40,6 +43,15 @@ func run() error {
 		return err
 	}
 
+	// Fail at startup if the built frontend was asked for but is not there.
+	var static fs.FS
+	if cfg.StaticDir != "" {
+		static = os.DirFS(cfg.StaticDir)
+		if _, err := fs.Stat(static, "index.html"); err != nil {
+			return fmt.Errorf("STATIC_DIR %q has no index.html (build the frontend first): %w", cfg.StaticDir, err)
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -59,7 +71,7 @@ func run() error {
 		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: httpapi.New(pool, httpapi.Options{
 			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy,
-			Vault: vault, Payment: payment.Simulated{},
+			Vault: vault, Payment: payment.Simulated{}, Static: static,
 		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -69,7 +81,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", srv.Addr)
+		slog.Info("listening", "addr", srv.Addr, "serving_app", static != nil)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}

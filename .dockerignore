@@ -1,0 +1,13 @@
+# Only the source needed to build goes into the image build context. Secrets and private files
+# must never reach it: the image is built and pushed by the hosting service.
+**
+!backend/
+!frontend/
+backend/bin/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/
+**/.env
+**/.env.*

@@ -39,7 +39,12 @@ export function Layout() {
             </NavLink>
             {state.status === 'user' && <NavLink to="/orders">Orders</NavLink>}
             {state.status === 'user' && (
-              <button type="button" className="nav-button" onClick={async () => { await signOut(); navigate('/') }}>
+              <button type="button" className="nav-button" onClick={() => {
+                // Leave first: ending the session while still on a signed-in page would make
+                // that page send the visitor to sign in again.
+                navigate('/')
+                void signOut()
+              }}>
                 Sign out
               </button>
             )}

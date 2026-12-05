@@ -4,9 +4,9 @@ A game-key marketplace built for the Eneba Software Engineer Intern assignment. 
 
 Stack: React + TypeScript (Vite) frontend, Go REST API, PostgreSQL.
 
-> Status: the store, accounts, checkout, orders and key reveal work end to end locally. It is not
-> deployed yet: serving the built frontend from the Go server and a container image are still to
-> do (see [Deployment](#deployment)).
+> Status: the store, accounts, checkout, orders and key reveal work end to end. The Docker image
+> (API and built app on one origin) builds and runs locally. It is not deployed yet; the steps are
+> in [Deployment](#deployment).
 
 **Demo data.** Game titles and developers are real. Release dates were entered from memory and not checked against a source. List prices are approximate. Region assignments, sales figures, sellers, offers, prices and key codes are invented. No game artwork is used; covers are generated with CSS.
 
@@ -122,7 +122,8 @@ POST requests must send `Origin` equal to `APP_ORIGIN` and a JSON body (cross-si
 Errors use `{"error": {"code", "message", "fields"}}`.
 
 Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `HOST` (empty: all
-interfaces), `APP_ORIGIN` (`http://localhost:5173`), `COOKIE_SECURE` (`true` in production),
+interfaces), `APP_ORIGIN` (`http://localhost:5173`), `STATIC_DIR` (the built frontend to serve; empty in
+development, `/app/dist` in the image), `COOKIE_SECURE` (`true` in production),
 `TRUST_PROXY` (`true` only behind a proxy that sets `X-Forwarded-For`, such as Render's; never on a
 server clients reach directly, since they could then choose their own address for rate limits). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
@@ -143,19 +144,96 @@ server clients reach directly, since they could then choose their own address fo
 
 ## Deployment
 
-Not done yet. What is ready: the API reads all settings from the environment, applies migrations
-at startup, and has a health check at `/api/health`. What is missing, in order:
+One Docker image holds the Go server and the built React app, served from the same origin
+(decision 2): `/api/*` is the API, every other path is the app. The plan is Render (free web
+service, from `render.yaml`) with a Neon Postgres database (free plan). Not deployed yet.
 
-1. Serve the built frontend (`frontend/dist`) from the Go server for every path outside `/api`,
-   falling back to `index.html` for app routes (decision 2), so the app and the API share one origin.
-2. A Dockerfile: build the frontend with Node, build the Go binary, copy both into a small
-   runtime image that runs the server.
-3. A managed Postgres (for example Neon or Render Postgres) with the `pg_trgm` extension allowed.
-4. A web service (for example Render) with `DATABASE_URL`, a new `KEY_ENCRYPTION_KEY`
-   (`openssl rand -base64 32`, never the local one), `APP_ORIGIN` set to the public URL,
-   `COOKIE_SECURE=true` and `TRUST_PROXY=true`, and the health check path `/api/health`.
-5. Seed once against the production database: `go run ./cmd/seed` (without `-reset`).
-6. Smoke test: run the Playwright suite against the public URL, or follow the e2e journeys by hand.
+### Try the image locally
+
+```bash
+docker build -t keyforge .
+docker run --rm --network host --env-file .env -e PORT=8090 -e APP_ORIGIN=http://localhost:8090 keyforge
+# open http://localhost:8090  (uses the local database from docker compose)
+```
+
+The image contains only the two binaries (`/app/server`, `/app/seed`) and `/app/dist`, runs as a
+non-root user, and has no shell. `.dockerignore` keeps `.env`, docs, git history and tests out of
+the build.
+
+### 1. Neon (database)
+
+1. Create a Neon project on the Free plan, in a European region close to Render's Frankfurt
+   (pick it from the region list when creating the project).
+2. Copy the **direct** connection string (the host without `-pooler`). Migrations run at server
+   startup and take a session-level advisory lock, which Neon's pooled connections do not support;
+   Neon recommends direct connections for schema migrations. Keep the `sslmode=require` part.
+3. Nothing else to set up: `pg_trgm` is supported, and the migrations create it.
+
+Free plan notes: the compute suspends after 5 minutes without queries and wakes on the next
+connection; 1 GB of storage per project.
+
+### 2. Encryption key
+
+Generate a new key for production, store it in a password manager, and never reuse the local one:
+
+```bash
+openssl rand -base64 32
+```
+
+Key codes are encrypted with it, so the seed (step 4) and the server must use the same value. If
+it is lost, the purchased and unsold keys can no longer be read.
+
+### 3. Render (web service)
+
+1. Push the repository to GitHub (see the publication steps), then in Render choose
+   **New > Blueprint** and select the repository. Render reads `render.yaml`: a free Docker web
+   service named `keyforge-market` in Frankfurt with health check `/api/health`.
+2. When asked, enter `DATABASE_URL` (Neon direct string), `KEY_ENCRYPTION_KEY` (step 2) and
+   `APP_ORIGIN` (the service URL, e.g. `https://keyforge-market.onrender.com`, no trailing slash;
+   if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE` and
+   `TRUST_PROXY` are already `true` in the file.
+3. Do not set `PORT`: Render sets it (10000) and the server listens on it. `STATIC_DIR` is set in
+   the image.
+
+`APP_ORIGIN` must match the public origin exactly: every POST (sign-in, checkout) is refused
+unless the browser's `Origin` header equals it.
+
+Free plan notes: the service sleeps after 15 minutes without traffic, and the next request waits
+about a minute while it starts. It may be restarted at any time, which also resets the in-memory
+rate limits. There is no shell and no one-off jobs, which is why the seed runs from a laptop.
+
+### 4. Seed once
+
+From a laptop, against the Neon database, with the production key. `read -rs` keeps both values
+out of the shell history and off the screen:
+
+```bash
+cd backend
+read -rs DATABASE_URL && export DATABASE_URL          # paste the Neon direct string
+read -rs KEY_ENCRYPTION_KEY && export KEY_ENCRYPTION_KEY
+go run ./cmd/seed                                     # never -reset against production
+unset DATABASE_URL KEY_ENCRYPTION_KEY
+```
+
+The seed applies the migrations itself, so it can run before or after the first deploy.
+
+### 5. Check the live site
+
+1. `curl https://<service>.onrender.com/api/health` answers `{"db":"ok","status":"ok"}`.
+2. In a browser: search, open a product, add to cart, sign in with the demo account, pay with
+   `4000 0000 0000 0002` (declined), then `4242 4242 4242 4242` (paid), reveal the key, sign out.
+3. Check the client address used for rate limits. Render's documentation does not describe its
+   `X-Forwarded-For` header, and `TRUST_PROXY=true` assumes the client address is its last entry.
+   Send eleven sign-up attempts with made-up `X-Forwarded-For` values:
+
+   ```bash
+   for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 10.0.0.$i" \
+     -H 'Origin: https://<service>.onrender.com' -H 'Content-Type: application/json' \
+     -d '{"email":"x","password":"x","display_name":"x"}' https://<service>.onrender.com/api/auth/signup; done
+   ```
+
+   The eleventh should answer 429 (the limit is 10 an hour per address). If every answer is 400,
+   the made-up header decides the address: set `TRUST_PROXY=false` and redeploy.
 
 ## AI conversation record
 
@@ -168,13 +246,6 @@ python3 tools/check-transcript.py    # independent completeness check
 
 Only sessions listed in `docs/transcript-sessions.txt` are exported.
 
-Before the first push: commits up to Stage 8 contain earlier versions of the transcript, which
-include a few private details since redacted (decision 31). Rewrite them once, while the history
-is still only local (this needs [git-filter-repo](https://github.com/newren/git-filter-repo);
-`tools/transcript-private.txt` holds the patterns and is not committed):
-
-```bash
-git filter-repo --force --path docs/ai-conversation.md --invert-paths   # drop old transcripts from history
-node tools/export-transcript.mjs && python3 tools/check-transcript.py   # regenerate the current one
-git add docs/ai-conversation.md && git commit -m "AI conversation record"
-```
+Earlier versions of this file contained a few private details; they were removed from the git
+history before publication (decision 31). `tools/transcript-private.txt` holds the redaction
+patterns and is not committed.

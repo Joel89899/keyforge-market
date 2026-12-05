@@ -33,6 +33,11 @@ test('order history lists paid and declined orders; only the paid one reveals a 
   await reveal.click()
   await expect(page.getByTestId('key-code')).toHaveText(/^[A-Z0-9]{5}(-[A-Z0-9]{5}){2,}$/)
   await expect(page.getByRole('button', { name: /^Copy/ })).toBeVisible()
+
+  // Signing out from a signed-in page goes home, not to a sign-in page for that page.
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible()
 })
 
 test('only the owner can see an order or reveal its keys', async ({ page, browser }) => {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -34,6 +35,9 @@ type Options struct {
 	// Vault decrypts purchased key codes; Payment charges buyers. Both are required.
 	Vault   *keyvault.Vault
 	Payment payment.Provider
+	// Static is the built frontend (frontend/dist), served for every path outside /api. Nil in
+	// development, where Vite serves the app and proxies /api here.
+	Static fs.FS
 }
 
 type Server struct {
@@ -94,6 +98,11 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})
+	if s.opts.Static != nil {
+		// "/" rather than "GET /": the method is checked inside, and "GET /" would conflict with
+		// the "/api/" catch-all above in Go's router.
+		mux.HandleFunc("/", appHandler(s.opts.Static))
+	}
 	return s.withMiddleware(mux)
 }
 

@@ -15,11 +15,13 @@ type Config struct {
 	AppOrigin        string // browser origin allowed to send state-changing requests
 	CookieSecure     bool   // HTTPS-only session cookie
 	TrustProxy       bool   // take the client address from the proxy's X-Forwarded-For entry
+	StaticDir        string // built frontend to serve outside /api (empty: API only, as in development)
 }
 
 // Load reads the environment. DATABASE_URL and KEY_ENCRYPTION_KEY are required. PORT defaults to 8081,
 // APP_ORIGIN to the Vite dev server, COOKIE_SECURE to false (set it to true in production). HOST is
-// empty (all interfaces) unless set; the e2e server sets 127.0.0.1.
+// empty (all interfaces) unless set; the e2e server sets 127.0.0.1. STATIC_DIR is the built
+// frontend to serve (the container image sets it); empty serves the API only.
 func Load() (Config, error) {
 	c := Config{
 		Host:             os.Getenv("HOST"),
@@ -29,6 +31,7 @@ func Load() (Config, error) {
 		AppOrigin:        strings.TrimSuffix(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
 		CookieSecure:     os.Getenv("COOKIE_SECURE") == "true",
 		TrustProxy:       os.Getenv("TRUST_PROXY") == "true",
+		StaticDir:        os.Getenv("STATIC_DIR"),
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL is not set")
