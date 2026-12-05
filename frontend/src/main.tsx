@@ -12,6 +12,7 @@ import { NotFound } from './pages/NotFound'
 import { OrderDetail } from './pages/OrderDetail'
 import { Orders } from './pages/Orders'
 import { Product } from './pages/Product'
+import { Saved } from './pages/Saved'
 import { SignIn } from './pages/SignIn'
 import { SignUp } from './pages/SignUp'
 import { Store } from './pages/Store'
@@ -25,6 +26,7 @@ const router = createBrowserRouter([
       { path: 'store', element: <Store /> },
       { path: 'product/:slug', element: <Product /> },
       { path: 'cart', element: <Cart /> },
+      { path: 'saved', element: <Saved /> },
       { path: 'signin', element: <SignIn /> },
       { path: 'signup', element: <SignUp /> },
       { path: 'checkout', element: <RequireUser><Checkout /></RequireUser> },

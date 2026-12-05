@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
-import { CheckoutSteps } from '../components/CheckoutSteps'
 import type { QuoteLine } from '../lib/api'
 import { useQuote } from '../lib/useQuote'
 import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
@@ -33,7 +32,6 @@ export function Cart() {
   return (
     <div className="wrap cart">
       <h1 className="store-title">Your cart</h1>
-      <CheckoutSteps stage="cart" />
       <p className="cart-count" aria-live="polite">{n === 1 ? '1 key' : `${n} keys`} from {lines.length === 1 ? '1 seller offer' : `${lines.length} seller offers`}</p>
 
       {current?.error && (

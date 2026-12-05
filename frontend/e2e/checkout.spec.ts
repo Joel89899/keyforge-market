@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { CARD_APPROVE, CARD_DECLINE, DEMO, addLowestToCart, fillCard, openCart, signIn, uniqueEmail, test } from './helpers'
+import { CARD_APPROVE, CARD_DECLINE, DEMO, addLowestToCart, fillCard, openCart, signIn, uniqueEmail, cartButton, storedKeys, test } from './helpers'
 
 test('a guest keeps the cart when signing in to check out', async ({ page }) => {
   await addLowestToCart(page, 'hollow-knight-steam-global')
@@ -13,7 +13,7 @@ test('a guest keeps the cart when signing in to check out', async ({ page }) => 
   await expect(page).toHaveURL(/\/checkout$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Check out' })).toBeVisible()
   await expect(page.getByRole('list', { name: 'Order summary' })).toContainText('Hollow Knight')
-  await expect(page.getByRole('link', { name: /^Cart/ })).toHaveAccessibleName('Cart 1 key')
+  expect(await storedKeys(page)).toBe(1)
 })
 
 test('a declined card keeps the cart, and the retry pays with a fresh idempotency key', async ({ page }) => {
@@ -39,7 +39,7 @@ test('a declined card keeps the cart, and the retry pays with a fresh idempotenc
   await page.getByRole('button', { name: /^Pay €/ }).click()
   await expect(page.getByRole('alert')).toContainText('declined')
   await expect(page).toHaveURL(/\/checkout$/)
-  await expect(page.getByRole('link', { name: /^Cart/ })).toHaveAccessibleName('Cart 1 key')
+  expect(await storedKeys(page)).toBe(1)
   // The card number field is cleared after a decline; nothing about the card is kept.
   await expect(page.getByLabel('Card number')).toHaveValue('')
 
@@ -48,7 +48,7 @@ test('a declined card keeps the cart, and the retry pays with a fresh idempotenc
   await expect(page).toHaveURL(/\/orders\/[0-9a-f-]+$/)
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Order')
   await expect(page.getByText('Paid', { exact: true })).toBeVisible()
-  await expect(page.getByRole('link', { name: /^Cart/ })).toHaveAccessibleName('Cart')
+  await expect(cartButton(page)).toHaveAccessibleName('Cart')
 
   expect(statuses).toEqual([402, 201])
   expect(keys).toHaveLength(2)

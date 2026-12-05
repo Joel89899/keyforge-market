@@ -422,3 +422,65 @@ text ("done", "current step", "not yet"), not only by colour.
 100 ms; the progress line grows once from the step the buyer came from, and the current dot and
 new check marks settle in. With reduced motion the dialog and preview only fade and the progress
 shows its final state at once. No page transitions, loops or price animation.
+
+## 36. Storefront layout pass: header, hero, active cards, saved games
+
+A visual and interaction pass so the store reads like a dense, image-led key marketplace, in
+Keyforge's own name, logo, palette (violet layers, deep purple panels, yellow actions, mint
+accents) and Figtree. No other store's logo, artwork, slogans or claims are used. An image
+generator (Canva) was tried for hero artwork, but it produced an unrelated image, so the hero art
+is drawn in SVG and CSS like the covers.
+
+**Header.** Two rows on desktop: logo, search, Saved, account and the Cart control; then category
+links. Every link is a real route or a filter or sort `/api/products` supports. Locale and
+currency switches were left out because the store has one language and one currency. On phones
+the controls become icons (their accessible names keep the words) and search drops to its own
+row; under 420 px the logo shows only its key mark.
+
+**Hero and rails.** The featured section is a wide hero with the game's cover. It shows only real
+fields (discount from list price, offers in stock) and no cashback, giveaway or promotion copy.
+Its background stays violet whatever the game's colours, so every visit opens on the same brand.
+A tile row of the same category links follows, then the rails, six across on desktop, three on
+tablets and sideways-scrolling on phones.
+
+**Active card.** On hover or keyboard focus a card lifts by 4 px with a mint ring, its cover
+zooms slightly, and a panel with "Add to cart" and "View offers" appears below it. The panel is
+absolutely positioned over the gap, so the grid never reflows and neighbours never move (an e2e
+test compares their boxes). Hidden actions use opacity and pointer-events, not visibility, so
+they stay in the accessibility tree and the tab order, and focusing one reveals it. On touch
+screens and windows under 641 px the buttons are always shown in reserved space. The phone rails
+scroll, and an overlay would be clipped by the scroll container. The card's title link stretches
+over the card for whole-card navigation; the buttons sit above that layer. The add button's name
+starts with its visible words ("Add to cart for Hades") so voice control can use it.
+
+**Quick add.** The card's summary price and stock are display only. "Add to cart" fetches the
+product's offers, picks the cheapest in stock (`cheapestAvailable`, unit tested), and runs the
+same `addToCart` limits as the product page. The cart still stores only offer ids, and the server
+quote prices it. Success opens the shared confirmation dialog. A refusal or failure is shown under
+the buttons and spoken once through one shared live region.
+
+**One add flow.** The confirmation dialog and live region moved from the product page into a
+provider in the layout, so cards and the product page share them. The dialog is shorter now: a
+cart icon with a mint check, "Added to cart", the cart's key count, then "Continue shopping"
+(yellow, focused) and "View cart".
+
+**Cart preview (replaces part of decision 35).** The Cart control itself opens the preview, with
+no separate arrow. The preview is now a modal dialog anchored under the control over a dimmed
+page, with a close button, so it behaves like the add dialog: focus inside, Escape, the backdrop
+or the close button close it, and focus returns to the Cart control. Its position is corrected
+from where the panel actually renders, because browsers differ on whether a modal's frame
+includes the scrollbar gutter. `scrollbar-gutter: stable` stops the scroll lock shifting the page.
+Lines gained + and − (up to the per-seller limit and the stock) and Remove; "Checkout now" is
+disabled while the quote is stale or the cart cannot be bought.
+
+**Saved games.** Frontend only, as asked: slugs (validated, at most 50, newest first) in
+`localStorage`, read through the same external-store pattern as the cart. The Saved page fetches
+each game fresh and forgets slugs the catalog no longer has. No account wishlist API was added.
+
+**Purchase flow header.** `/cart` and `/checkout` swap the storefront header for the logo, the
+progress row and "Continue shopping". The progress rules are unchanged (decision 35). Payment is
+still the card form only.
+
+**Motion** stays within decision 34. The card reveal takes 180 ms in and 110 ms out, the preview
+180/120 ms, the dialog 200/120 ms. With reduced motion, cards change state without lifting or
+zooming and the overlays only fade.

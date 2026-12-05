@@ -21,7 +21,7 @@ test('order history lists paid and declined orders; only the paid one reveals a 
 
   // The declined order has no keys and nothing to reveal.
   await rows.nth(1).getByRole('link').click()
-  await expect(page.getByText('Payment declined')).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({ hasText: /^Payment declined$/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Reveal key/ })).toHaveCount(0)
 
   await page.goBack()

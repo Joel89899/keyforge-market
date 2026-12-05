@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
-import { AddedDialog, type Added } from '../components/AddedDialog'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
+import { useAddFlow } from '../lib/addFlow'
 import { Cover } from '../components/Cover'
 import { Price } from '../components/Price'
 import type { Offer, ProductDetail } from '../lib/api'
@@ -22,23 +22,13 @@ export function Product() {
   const [offerSort, setOfferSort] = useState<OfferSort>('price')
   // Each message gets a new id so the visible note remounts and its entrance plays on every add.
   const feedbackId = useRef(0)
-  // A successful add opens the confirmation dialog; `added` stays set while it closes so its
-  // content does not vanish mid-fade.
-  const [added, setAdded] = useState<Added | null>(null)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  // The control that opened the dialog, and its offer, to return focus to on close.
-  const returnTo = useRef<{ el: HTMLElement; offerId: number } | null>(null)
-
-  function dialogClosed() {
-    setDialogOpen(false)
-    const r = returnTo.current
-    returnTo.current = null
-    if (!r) return
-    // When the add filled an offer's limit its button is gone; the note that replaced it takes
-    // focus instead, so keyboard users are not dropped at the top of the page.
-    const target = r.el.isConnected ? r.el : document.getElementById(`offer-note-${r.offerId}`) ?? document.getElementById('offers-title')
-    target?.focus()
-  }
+  const { confirmAdded, announce } = useAddFlow()
+  // "View offers" on a product card links to #offers: scroll there once the offers are shown.
+  const { hash } = useLocation()
+  const loaded = res.status === 'ok'
+  useEffect(() => {
+    if (loaded && hash === '#offers') document.getElementById('offers-title')?.scrollIntoView()
+  }, [loaded, hash])
 
   if (res.status === 'loading') return <div className="wrap product"><div className="cover cover-large skeleton" aria-hidden="true" /></div>
   if (res.status === 'error') return res.error.status === 404 ? <NotFound what="game" /> : <LoadError message="This game could not load." onRetry={res.retry} />
@@ -63,20 +53,18 @@ export function Product() {
       const n = cartCount(r.lines)
       const id = ++feedbackId.current
       setFeedback({ id, at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
-      returnTo.current = { el: trigger, offerId: o.id }
-      setAdded({ id, title: p.title, platform: p.platform.name, region: p.region.name, seller: o.seller.name, quantity: q })
-      setDialogOpen(true)
+      // When this add filled the offer its button disappears; focus then goes to the note that
+      // replaced it, so keyboard users are not dropped at the top of the page.
+      confirmAdded(n, trigger, q >= Math.min(o.stock, MAX_QUANTITY) ? `offer-note-${o.id}` : undefined)
     } else {
-      setFeedback({ id: ++feedbackId.current, at, ok: false, text: refusal(r.outcome, o) })
+      const text = refusal(r.outcome, o)
+      setFeedback({ id: ++feedbackId.current, at, ok: false, text })
+      announce(text)
     }
   }
 
   return (
     <div className="wrap product">
-      {/* One live region, present from the start, for refusals. A successful add is announced
-          by the dialog it opens (its title and description), so it is not repeated here. */}
-      <p className="visually-hidden" role="status">{feedback && !feedback.ok ? feedback.text : ''}</p>
-      <AddedDialog added={added} open={dialogOpen} onClose={dialogClosed} />
       <nav aria-label="Breadcrumb" className="breadcrumb">
         <ol>
           <li><Link to="/store">Store</Link></li>
@@ -88,7 +76,7 @@ export function Product() {
         <Cover product={p} size="large" />
         <div className="product-info">
           <h1 className="product-title">{p.title}</h1>
-          <p className="featured-meta">{p.platform.name} key, <span className="region">{p.region.name}</span></p>
+          <p className="product-meta">{p.platform.name} key, <span className="region">{p.region.name}</span></p>
           <dl className="facts">
             <div><dt>Developer</dt><dd>{p.developer}</dd></div>
             <div><dt>Released</dt><dd>{new Date(p.release_date + 'T00:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}</dd></div>

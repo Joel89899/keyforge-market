@@ -8,11 +8,11 @@ const SPOKEN: Record<Exclude<StepState, 'declined'>, string> = {
 }
 
 /** Cart, Payment, Keys delivered. The line fills from the previous step to this one. */
-export function CheckoutSteps({ stage }: { stage: CheckoutStage }) {
+export function CheckoutSteps({ stage, variant = 'page' }: { stage: CheckoutStage; variant?: 'page' | 'header' }) {
   const { steps, fill } = checkoutSteps(stage)
   const style = { '--fill-from': fill.from, '--fill-to': fill.to } as CSSProperties
   return (
-    <nav className="steps" aria-label="Checkout progress" style={style}>
+    <nav className={`steps steps-${variant}`} aria-label="Checkout progress" style={style}>
       <ol>
         {steps.map((s) => (
           <li key={s.label} className={`step step-${s.state}`} aria-current={s.state === 'current' ? 'step' : undefined}>

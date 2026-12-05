@@ -67,7 +67,20 @@ server in Claude Code (with the system Chromium).
 
 ## Frontend
 
-- **Homepage**: sections from `/api/home`, each loaded on its own.
+- **Header**: logo, search, Saved, account and Cart controls, then a row of category links
+  (All games, each platform, Top deals, Best sellers, New releases, each region, Under €15). Every
+  category link is a store filter or sort the API supports; there are no locale or currency
+  switches because the store has neither.
+- **Homepage**: sections from `/api/home`, each loaded on its own. The featured game opens as a
+  wide hero (its own figures only: discount from list price and offers in stock), followed by a
+  category tile row and the product rails with "See all" links.
+- **Product cards**: hovering or focusing a card lifts it and shows a heart (save), "Add to cart"
+  and "View offers" below it, layered over the gap so nothing around it moves. On touch screens
+  and narrow windows the buttons are always shown. "Add to cart" loads the game's offers and adds
+  the cheapest one in stock, with the same limits and confirmation as the product page; the
+  card's summary price is never used for that.
+- **Saved games** (`/saved`): the heart keeps a game in this browser only (its slug, nothing
+  else). The Saved page loads each one fresh from the API, so prices and stock are current.
 - **Store**: search, platform, region, price (euros) and in-stock filters, sorting and pages. All
   of it is in the URL, so a filtered view can be shared: `/store?q=elden&platform=steam&price_to=40&in_stock=true`.
   Filter counts follow the current search and the other filters.
@@ -75,13 +88,16 @@ server in Claude Code (with the system Chromium).
   rating, sales, verified sellers), sortable by price or rating, with add to cart. On phones each
   offer is a card with a full-width button. A successful add opens a short confirmation dialog
   ("Continue shopping" or "View cart"); stock and per-order limits are explained inline instead.
-- **Header cart**: the Cart link goes to `/cart`; the arrow next to it opens a compact preview
-  with names, quantities and prices from `/api/cart/quote` (loading, error and empty states).
+- **Header cart**: the Cart control opens a preview anchored under it over a dimmed page: each
+  line's game, seller, quantity (with + and −), remove and price, and the total, all from
+  `/api/cart/quote` (loading, error, empty and unavailable-offer states), then "View cart" and
+  "Checkout now".
 - **Cart** (`/cart`): kept in this browser only (offer ids and quantities). Prices, titles and
   stock always come from `/api/cart/quote`; lines with too little stock or a withdrawn offer are
   flagged and left out of the total. "Check out" leads to checkout, through sign-in for guests.
-  Signing in or up keeps the cart. Cart, checkout and order pages show the progress Cart, Payment,
-  Keys delivered; only a paid order completes it.
+  Signing in or up keeps the cart. Cart and checkout use a compact header (logo, the progress
+  Cart, Payment, Keys delivered, and "Continue shopping"); order pages show the same progress in
+  the page. Only a paid order completes it.
 - **Sign in and sign up** (`/signin`, `/signup`): return to the page that asked (only paths on
   this site). The sign-in page shows the demo account and can fill it in.
 - **Checkout** (`/checkout`, signed in): order summary priced by the API and a simulated card
@@ -144,6 +160,8 @@ server clients reach directly, since they could then choose their own address fo
   the API's documented answer for "not signed in"; the app treats it as the normal guest state
   (decision 29), but browsers always print 4xx responses and page code cannot hide them.
 - The owner can reveal a key as many times as they like; only the first reveal is recorded.
+- Saved games live in one browser (up to 50); they are not tied to an account and do not follow
+  the buyer to another device.
 - Game data is demo data (see the note at the top).
 
 ## Deployment

@@ -40,7 +40,7 @@ test('a declined payment never shows as complete', async ({ page }) => {
   // The declined order's own page stops at Payment, marked declined.
   await page.goto('/orders')
   await page.getByRole('list', { name: 'Orders' }).getByRole('link').first().click()
-  await expect(page.getByText('Payment declined', { exact: true })).toBeVisible()
+  await expect(page.getByRole('paragraph').filter({ hasText: /^Payment declined$/ })).toBeVisible()
   expect(await steps(page)).toEqual(['Cart, done', 'Payment declined', 'Keys delivered, not yet'])
   await expect(current(page)).toHaveCount(0)
 

@@ -41,15 +41,26 @@ export async function addLowestToCart(page: Page, slug: string) {
 
 /** Waits for the add-to-cart confirmation and closes it with "Continue shopping". */
 export async function closeAddedDialog(page: Page) {
-  const dialog = page.getByRole('dialog', { name: 'Added to your cart' })
+  const dialog = page.getByRole('dialog', { name: 'Added to cart' })
   await expect(dialog).toBeVisible()
   await dialog.getByRole('button', { name: 'Continue shopping' }).click()
   await expect(dialog).toBeHidden()
 }
 
-/** Opens the cart through the header link, as a user would. */
+/** The header Cart control (it opens the cart preview). Its name carries the count: "Cart 2 keys". */
+export const cartButton = (page: Page) => page.getByRole('button', { name: /^Cart/ })
+
+/** Keys in the browser cart. Cart and checkout pages use the purchase-flow header, which has no
+ *  Cart control, so the count is read from storage there. */
+export async function storedKeys(page: Page) {
+  const raw = await page.evaluate(() => localStorage.getItem('kf-cart-v1'))
+  return raw ? (JSON.parse(raw) as { quantity: number }[]).reduce((n, l) => n + l.quantity, 0) : 0
+}
+
+/** Opens the full cart as a user would: the header Cart control, then View cart in the preview. */
 export async function openCart(page: Page) {
-  await page.getByRole('link', { name: /^Cart/ }).click()
+  await cartButton(page).click()
+  await page.getByRole('dialog', { name: /^Your cart/ }).getByRole('link', { name: 'View cart' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Your cart' })).toBeVisible()
 }
 

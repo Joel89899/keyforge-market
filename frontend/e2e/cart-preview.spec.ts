@@ -1,56 +1,79 @@
 import { expect, type Page } from '@playwright/test'
-import { addLowestToCart, test } from './helpers'
+import { addLowestToCart, cartButton, test } from './helpers'
 
-const toggle = (page: Page) => page.getByRole('button', { name: 'Cart preview' })
-const preview = (page: Page) => page.getByRole('region', { name: /^Your cart/ })
+const preview = (page: Page) => page.getByRole('dialog', { name: /^Your cart/ })
+const line = (page: Page, name: string) => preview(page).getByRole('listitem').filter({ hasText: name })
+const html = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).overflow)
 
-test('an empty cart says so; Escape closes the preview and keeps focus on its button', async ({ page }) => {
+test('the Cart control opens the preview; an empty cart says so; Escape returns focus', async ({ page }) => {
   await page.goto('/')
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
-  await toggle(page).focus()
+  await expect(cartButton(page)).toHaveAccessibleName('Cart')
+  await expect(cartButton(page)).toHaveAttribute('aria-expanded', 'false')
+  await cartButton(page).focus()
   await page.keyboard.press('Enter')
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true')
+  await expect(cartButton(page)).toHaveAttribute('aria-expanded', 'true')
   await expect(preview(page)).toContainText('Your cart is empty.')
+  await expect(preview(page).getByRole('link', { name: 'Browse all games' })).toBeVisible()
+  expect(await html(page)).toBe('hidden') // the page behind is locked
   await page.keyboard.press('Escape')
   await expect(preview(page)).toBeHidden()
-  await expect(toggle(page)).toBeFocused()
-  await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false')
-  // The header still links straight to the full cart.
-  await expect(page.getByRole('link', { name: /^Cart/ })).toHaveAttribute('href', '/cart')
+  await expect(cartButton(page)).toBeFocused()
+  await expect(cartButton(page)).toHaveAttribute('aria-expanded', 'false')
+  expect(await html(page)).not.toBe('hidden')
 })
 
-test('the preview lists names and quantities with server prices, and works by keyboard', async ({ page }) => {
-  await addLowestToCart(page, 'hollow-knight-steam-global')
+test('lines show seller, quantity and server prices; quantity and remove work by keyboard', async ({ page }) => {
   await addLowestToCart(page, 'hollow-knight-steam-global')
   await addLowestToCart(page, 'stardew-valley-steam-global')
   const quotes: unknown[] = []
   page.on('request', (r) => { if (r.url().endsWith('/api/cart/quote')) quotes.push(r.postDataJSON()) })
 
-  await toggle(page).focus()
+  await cartButton(page).focus()
   await page.keyboard.press('Enter')
-  const p = preview(page)
-  await expect(p.getByRole('listitem')).toHaveCount(2)
-  await expect(p.getByRole('listitem').filter({ hasText: 'Hollow Knight' })).toContainText('Quantity 2')
-  await expect(p.getByRole('listitem').filter({ hasText: 'Stardew Valley' })).toContainText('Quantity 1')
-  await expect(p).toContainText(/Total\s*€\d+\.\d\d/)
+  await expect(preview(page).getByRole('listitem')).toHaveCount(2)
+  const hk = line(page, 'Hollow Knight')
+  await expect(hk).toContainText(/Steam key, sold by .+/)
+  await expect(hk.getByRole('group', { name: 'Quantity of Hollow Knight' })).toContainText('Quantity 1')
+  await expect(preview(page)).toContainText(/Total\s*€\d+\.\d\d/)
   expect(quotes.length).toBeGreaterThan(0) // priced by the server, not from browser storage
 
-  // Tab moves into the preview; Escape from inside closes it and returns to the button.
-  await page.keyboard.press('Tab')
-  await expect(p.getByRole('link', { name: 'View cart' })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(p).toBeHidden()
-  await expect(toggle(page)).toBeFocused()
+  // One more, by keyboard: the server re-prices and the header count follows.
+  const more = hk.getByRole('button', { name: 'One more Hollow Knight' })
+  await more.focus()
+  await page.keyboard.press('Enter')
+  await expect(hk.getByRole('group', { name: 'Quantity of Hollow Knight' })).toContainText('Quantity 2')
+  await expect(cartButton(page)).toHaveAccessibleName('Cart 3 keys')
 
-  // A click outside closes it; View cart goes to the full cart and closes it.
-  await toggle(page).click()
-  await expect(p).toBeVisible()
-  await page.locator('main h1').click()
-  await expect(p).toBeHidden()
-  await toggle(page).click()
-  await p.getByRole('link', { name: 'View cart' }).click()
+  // Remove: the line goes and focus moves to the preview's heading, not lost to the page.
+  await line(page, 'Stardew Valley').getByRole('button', { name: 'Remove Stardew Valley from cart' }).click()
+  await expect(preview(page).getByRole('listitem')).toHaveCount(1)
+  await expect(preview(page).getByRole('heading', { name: /^Your cart/ })).toBeFocused()
+
+  // The close button closes it and returns focus to the Cart control.
+  await preview(page).getByRole('button', { name: 'Close cart preview' }).click()
+  await expect(preview(page)).toBeHidden()
+  await expect(cartButton(page)).toBeFocused()
+})
+
+test('the backdrop closes it; View cart and Checkout now lead on', async ({ page }) => {
+  await addLowestToCart(page, 'hollow-knight-steam-global')
+  await cartButton(page).click()
+  await expect(line(page, 'Hollow Knight')).toBeVisible()
+  // Bottom-left corner: the dimmed page, never the panel (anchored top right, or full width on phones).
+  const vp = page.viewportSize()!
+  await page.mouse.click(4, vp.height - 4)
+  await expect(preview(page)).toBeHidden()
+
+  await cartButton(page).click()
+  await preview(page).getByRole('link', { name: 'View cart' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Your cart' })).toBeVisible()
-  await expect(p).toBeHidden()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await page.goto('/')
+  await cartButton(page).click()
+  await preview(page).getByRole('link', { name: 'Checkout now' }).click()
+  // A guest is asked to sign in first, cart kept.
+  await expect(page).toHaveURL(/\/signin\?next=%2Fcheckout$/)
 })
 
 test('prices and the total are what the server quote says, whatever the browser stored', async ({ page }) => {
@@ -62,13 +85,30 @@ test('prices and the total are what the server quote says, whatever the browser 
     body.total_cents = 4242
     await route.fulfill({ response: res, json: body })
   })
-  await toggle(page).click()
+  await cartButton(page).click()
   await expect(preview(page)).toContainText('€42.42')
   await expect(preview(page)).toContainText(/Total\s*€42\.42/)
   // Browser storage only ever holds offer ids and quantities.
   const stored = await page.evaluate(() => JSON.stringify(localStorage))
   expect(stored).not.toContain('price')
   expect(stored).not.toContain('4242')
+})
+
+test('an offer the server reports unavailable is flagged and Checkout now is disabled', async ({ page }) => {
+  await addLowestToCart(page, 'hollow-knight-steam-global')
+  await page.route('**/api/cart/quote', async (route) => {
+    const res = await route.fetch()
+    const body = await res.json()
+    body.lines[0].status = 'unavailable'
+    body.purchasable = false
+    body.total_cents = 0
+    await route.fulfill({ response: res, json: body })
+  })
+  await cartButton(page).click()
+  await expect(preview(page)).toContainText('Offer no longer available')
+  await expect(preview(page)).toContainText('The seller withdrew this offer.')
+  await expect(preview(page).getByRole('link', { name: 'Checkout now' })).toHaveCount(0)
+  await expect(preview(page).getByText('Checkout now')).toHaveAttribute('aria-disabled', 'true')
 })
 
 test('loading and error states are shown, and Try again recovers', async ({ page }) => {
@@ -79,21 +119,25 @@ test('loading and error states are shown, and Try again recovers', async ({ page
     if (fail) return route.fulfill({ status: 500, json: { error: { code: 'internal', message: 'Something went wrong on our side.' } } })
     return route.fallback()
   })
-  await toggle(page).click()
+  await cartButton(page).click()
   await expect(preview(page)).toContainText('Loading your cart')
   await expect(preview(page)).toContainText('Your cart could not load.')
   fail = false
   await preview(page).getByRole('button', { name: 'Try again' }).click()
-  await expect(preview(page).getByRole('listitem').filter({ hasText: 'Hollow Knight' })).toContainText('Quantity 1')
+  await expect(line(page, 'Hollow Knight').getByRole('group')).toContainText('Quantity 1')
 })
 
-test('the preview fits the screen', async ({ page }) => {
+test('the preview sits under the Cart control and fits the screen', async ({ page }) => {
   await addLowestToCart(page, 'hollow-knight-steam-global')
-  await toggle(page).click()
+  const button = await cartButton(page).boundingBox()
+  await cartButton(page).click()
   await expect(preview(page).getByRole('listitem')).toHaveCount(1)
-  const box = await preview(page).boundingBox()
+  const box = (await preview(page).boundingBox())!
   const width = page.viewportSize()!.width
-  expect(box!.x).toBeGreaterThanOrEqual(0)
-  expect(box!.x + box!.width).toBeLessThanOrEqual(width)
-  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(width)
+  expect(box.y).toBeGreaterThanOrEqual(button!.y + button!.height)
+  expect(box.x + box.width).toBeGreaterThanOrEqual(button!.x + button!.width - 1)
+  // No sideways overflow (negative under the scroll lock, where the scrollbar gutter stays reserved).
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })

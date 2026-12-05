@@ -102,6 +102,11 @@ function subscribe(onChange: () => void) {
   }
 }
 
+/** The cart as stored right now, for code that runs after an await (a render's copy may be old). */
+export function currentCart(): CartLine[] {
+  return read()
+}
+
 export function useCart(): CartLine[] {
   return useSyncExternalStore(subscribe, read, () => [])
 }

@@ -14,6 +14,7 @@
   --action-hover: #ffe27a;
   --on-action: #1a0b45;
   --good: #8af5b0;
+  --mint: #5ff2c8;
   --info: #8feaf7;
   --danger: #ffb4b4;
 
@@ -40,6 +41,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* Locking scroll under a dialog must not shift the page (and the cart preview's anchor). */
+  scrollbar-gutter: stable;
 }
 
 body {
@@ -144,11 +147,13 @@ select {
 
 /* ---------- header ---------- */
 
+/* Two rows on wide screens: brand, search and the account, saved and cart controls; then a
+   compact row of category links. */
 .site-header {
-  background: var(--bg-deep);
-  border-bottom: 1px solid var(--line);
   position: relative;
   z-index: 10;
+  background: linear-gradient(180deg, #24107a 0%, var(--bg-deep) 100%);
+  border-bottom: 1px solid var(--line);
 }
 
 .header-row {
@@ -156,8 +161,8 @@ select {
   grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-areas: 'brand search nav';
   align-items: center;
-  gap: 32px;
-  padding-block: 14px;
+  gap: 28px;
+  padding-block: 12px;
 }
 
 .brand {
@@ -187,29 +192,149 @@ select {
   font-weight: 800;
 }
 
-.main-nav {
+.header-controls {
   grid-area: nav;
   display: flex;
-  gap: 8px;
+  align-items: center;
+  gap: 4px;
 }
 
-.main-nav > a,
-.cart-nav > a {
+.header-control {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-height: 44px;
-  padding-inline: 12px;
+  min-width: 44px;
+  justify-content: center;
+  padding: 0 12px;
+  color: var(--text);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: var(--radius-m);
+  font: inherit;
   font-weight: 600;
   text-decoration: none;
-  border-bottom: 3px solid transparent;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms;
 }
 
-.main-nav > a:hover,
-.main-nav > a.active,
-.cart-nav > a:hover,
-.cart-nav > a.active {
-  border-bottom-color: var(--action);
+.header-control:hover,
+.header-control.active {
+  background: rgb(255 255 255 / 0.08);
+}
+
+.header-control.active {
+  border-color: var(--line-strong);
+}
+
+/* The cart is the strongest control in the row. */
+.cart-button {
+  background: var(--panel-raised);
+  border-color: var(--line);
+}
+
+.cart-button:hover,
+.cart-button[aria-expanded='true'] {
+  background: #36199a;
+  border-color: var(--mint);
+}
+
+.count-chip {
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--mint);
+  color: var(--on-action);
+  font-size: var(--step--1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.category-bar {
+  background: rgb(12 4 40 / 0.35);
+  border-top: 1px solid rgb(255 255 255 / 0.06);
+}
+
+.category-list {
+  display: flex;
+  gap: 4px;
+  padding-block: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.category-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 20px;
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms, color 150ms;
+}
+
+.category-link svg {
+  color: var(--mint);
+}
+
+.category-link:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.07);
+}
+
+.category-link[aria-current='page'] {
+  color: var(--on-action);
+  background: var(--mint);
+}
+
+.category-link[aria-current='page'] svg {
+  color: inherit;
+}
+
+/* Cart and checkout: a compact header with the journey's progress in the middle. */
+.flow-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'brand steps back';
+  align-items: center;
+  gap: 32px;
+  padding-block: 14px;
+}
+
+.flow-row .brand {
+  grid-area: brand;
+}
+
+.flow-row .steps {
+  grid-area: steps;
+}
+
+.flow-back {
+  grid-area: back;
+  justify-self: end;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--action);
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+
+.main-flow {
+  background:
+    radial-gradient(80% 60% at 100% 0%, rgb(95 242 200 / 0.06), transparent 60%),
+    var(--bg);
 }
 
 /* ---------- search ---------- */
@@ -428,20 +553,39 @@ select {
 
 /* ---------- generated covers ---------- */
 
+/* Box art drawn from the product's two seeded hues: a hard diagonal, a light bloom, a fine
+   texture and a dark foot that keeps the title readable. No artwork is copied. */
 .cover {
   container-type: inline-size;
   position: relative;
+  isolation: isolate;
   aspect-ratio: 3 / 4;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   align-items: flex-start;
-  background: linear-gradient(
-    118deg,
-    hsl(var(--hue-a, 260) 62% 29%) 0 57%,
-    hsl(var(--hue-b, 250) 70% 17%) 57% 100%
-  );
+  background:
+    radial-gradient(120% 70% at 88% 0%, hsl(var(--hue-a, 260) 90% 72% / 0.5), transparent 58%),
+    radial-gradient(90% 60% at 0% 100%, hsl(var(--hue-b, 250) 85% 55% / 0.45), transparent 62%),
+    linear-gradient(118deg, hsl(var(--hue-a, 260) 62% 29%) 0 57%, hsl(var(--hue-b, 250) 70% 17%) 57% 100%);
+}
+
+.cover::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: repeating-linear-gradient(118deg, rgb(255 255 255 / 0.06) 0 2px, transparent 2px 13px);
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 65%);
+}
+
+.cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(to top, rgb(10 3 35 / 0.8) 0%, rgb(10 3 35 / 0.2) 45%, transparent 70%);
 }
 
 /* cqi units resolve against the cover only inside it, so spacing sits on the children. */
@@ -463,7 +607,7 @@ select {
   letter-spacing: -0.02em;
   text-wrap: balance;
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 12px rgb(8 2 30 / 0.45);
+  text-shadow: 0 2px 12px rgb(8 2 30 / 0.55);
   display: -webkit-box;
   -webkit-line-clamp: 5;
   -webkit-box-orient: vertical;
@@ -474,15 +618,17 @@ select {
   border-radius: var(--radius-m);
 }
 
-/* ---------- product cards ---------- */
+/* ---------- product tiles ---------- */
 
 .product-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(172px, 1fr));
-  gap: 20px 16px;
+  gap: 22px 14px;
 }
 
-.card {
+/* The tile is the visible box. By default (touch screens, narrow windows) its actions sit in
+   reserved space at the bottom; with a mouse they appear on hover or focus (below). */
+.tile {
   position: relative;
   height: 100%;
   display: flex;
@@ -490,25 +636,32 @@ select {
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
-  overflow: hidden;
-  transition: border-color 150ms;
 }
 
-.card:hover {
-  border-color: var(--line-strong);
-}
-
-.card:has(.card-link:focus-visible) {
+.tile:has(.card-link:focus-visible) {
   outline: 3px solid var(--action);
   outline-offset: 2px;
+}
+
+.card {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.card-media {
+  position: relative;
+  overflow: hidden;
+  border-radius: calc(var(--radius-m) - 1px) calc(var(--radius-m) - 1px) 0 0;
 }
 
 .card-body {
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 12px 14px 14px;
+  gap: 3px;
+  padding: 10px 12px 12px;
 }
 
 .card-title {
@@ -525,15 +678,12 @@ select {
   outline: none;
 }
 
+/* The title link covers the whole card, so the card is one click target and one tab stop. */
 .card-link::after {
   content: '';
   position: absolute;
   inset: 0;
-}
-
-.card:hover .card-link {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  z-index: 1;
 }
 
 .card-meta {
@@ -543,26 +693,144 @@ select {
 
 .card-body .price {
   margin-top: auto;
-  padding-top: 8px;
+  padding-top: 6px;
+}
+
+.card-offers {
+  font-size: var(--step--1);
+  font-weight: 700;
+  color: var(--mint);
 }
 
 .card-sold-out .cover {
   filter: grayscale(0.7) brightness(0.8);
 }
 
-/* Hover response on devices with a real pointer only: the cover grows inside the card's clipped
-   frame, so the card and its neighbours keep their size and place. Entering overshoots a touch
-   and settles; leaving eases straight back, a little faster. With reduced motion the cover
-   stays still; the border and underline still mark the hovered card. */
-@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .card .cover {
-    transition: transform 180ms ease-out;
+/* Save sits above the link overlay, at the cover's top-right. */
+.card-save {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: rgb(16 6 50 / 0.75);
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  cursor: pointer;
+  transition: background-color 150ms, border-color 150ms, opacity 140ms, transform 140ms;
+}
+
+.card-save:hover {
+  background: rgb(16 6 50 / 0.95);
+  border-color: var(--mint);
+}
+
+.card-save-on {
+  color: var(--mint);
+  border-color: var(--mint);
+}
+
+.card-actions {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0 12px 12px;
+}
+
+.card-actions .button {
+  width: 100%;
+  min-height: 40px;
+}
+
+.card-actions .button[aria-disabled='true'] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+.card-error {
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--danger);
+}
+
+.card-sold-note {
+  min-height: 40px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* With a mouse on a wide screen, hover or keyboard focus makes the tile the active one: mint
+   outline, lifted forward, cover cropped in, save shown, and the actions in a panel layered
+   over the space below. Nothing else on the page moves. */
+@media (hover: hover) and (pointer: fine) and (min-width: 641px) {
+  .tile {
+    transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms, box-shadow 200ms;
   }
 
-  .card:hover .cover,
-  .card:has(.card-link:focus-visible) .cover {
-    transform: scale(1.04);
-    transition: transform 320ms cubic-bezier(0.3, 1.35, 0.5, 1);
+  .card-media .cover {
+    transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .card-save:not(.card-save-on) {
+    opacity: 0;
+    transform: scale(0.85);
+  }
+
+  .card-actions {
+    position: absolute;
+    top: calc(100% - 6px);
+    left: -1px;
+    right: -1px;
+    padding: 12px 12px 12px;
+    background: var(--panel);
+    border: 1px solid var(--mint);
+    border-top: 0;
+    border-radius: 0 0 var(--radius-m) var(--radius-m);
+    box-shadow: 0 18px 32px rgb(8 2 30 / 0.55);
+    /* Faded out but still in the accessibility tree and the tab order: focusing a button
+       reveals it through :focus-within. pointer-events keeps it from catching clicks meant
+       for the row below. */
+    opacity: 0;
+    pointer-events: none;
+    transform: translateY(-6px);
+    transition: opacity 110ms ease-in, transform 110ms ease-in;
+  }
+
+  .tile:hover,
+  .tile:focus-within {
+    z-index: 5;
+    border-color: var(--mint);
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+    box-shadow: 0 0 0 1px var(--mint), 0 18px 36px rgb(8 2 30 / 0.5);
+    transform: translateY(-4px);
+  }
+
+  .tile:hover .card-media .cover,
+  .tile:focus-within .card-media .cover {
+    transform: scale(1.06);
+  }
+
+  .tile:hover .card-save,
+  .tile:focus-within .card-save {
+    opacity: 1;
+    transform: none;
+  }
+
+  .tile:hover .card-actions,
+  .tile:focus-within .card-actions {
+    opacity: 1;
+    pointer-events: auto;
+    transform: none;
+    transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 }
 
@@ -570,16 +838,9 @@ select {
   background: var(--panel-raised);
 }
 
-.skeleton-line {
-  display: block;
-  height: 14px;
-  margin: 4px 0;
-  background: var(--panel-raised);
-  border-radius: var(--radius-s);
-}
-
-.skeleton-line.short {
-  width: 55%;
+.card-skeleton .cover::before,
+.card-skeleton .cover::after {
+  display: none;
 }
 
 /* ---------- prices: never animated ---------- */
@@ -623,32 +884,124 @@ select {
 
 /* ---------- homepage ---------- */
 
-.featured {
-  background: hsl(var(--hue-b, 255) 55% 15%);
-  border-bottom: 1px solid var(--line);
-  padding-block: 40px;
-  margin-bottom: 40px;
+/* The hero is always violet: the featured product's hues stay on its cover. */
+.hero-wrap {
+  margin-top: 24px;
+  margin-bottom: 24px;
 }
 
-.featured-skeleton {
-  height: 480px;
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(200px, 250px);
+  align-items: center;
+  gap: 40px;
+  min-height: 340px;
+  padding: 32px 56px;
+  border: 1px solid rgb(255 255 255 / 0.08);
+  border-radius: 16px;
+  background:
+    radial-gradient(110% 140% at 0% 0%, #4c27c9 0%, transparent 55%),
+    linear-gradient(135deg, #2e168f 0%, #1e0b5f 58%, #150747 100%);
+  box-shadow: 0 24px 60px rgb(8 2 30 / 0.45);
+}
+
+.hero-skeleton {
+  margin-top: 24px;
   background: var(--bg-deep);
 }
 
-.featured-inner {
-  display: grid;
-  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
-  gap: 48px;
-  align-items: center;
+.hero-art {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
 }
 
-.featured-cover {
+.hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 60ch;
+}
+
+.hero-kicker {
+  font-size: var(--step-0);
+  font-weight: 700;
+  color: var(--mint);
+}
+
+.hero-title {
+  font-size: clamp(2.25rem, 1.5rem + 2.8vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+
+.hero-meta {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hero-blurb {
+  font-size: var(--step-1);
+  line-height: 1.45;
+  max-width: 50ch;
+}
+
+.hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.hero-facts li {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: var(--step--1);
+  font-weight: 700;
+  border: 1px solid rgb(255 255 255 / 0.2);
+}
+
+.hero-facts .fact-deal {
+  color: var(--on-action);
+  background: var(--mint);
+  border-color: var(--mint);
+}
+
+.hero-facts .fact-stock {
+  color: var(--mint);
+  border-color: rgb(95 242 200 / 0.55);
+}
+
+.hero-buy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px 32px;
+  margin-top: 6px;
+}
+
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hero-cover {
   display: block;
+  justify-self: end;
+  width: 100%;
   text-decoration: none;
+  transform: rotate(3deg);
 }
 
-.featured-cover .cover {
-  box-shadow: 0 24px 48px rgb(8 2 30 / 0.5);
+.hero-cover .cover {
+  box-shadow: 0 30px 60px rgb(8 2 30 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.14);
   animation: cover-pop 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
@@ -659,90 +1012,62 @@ select {
   }
 }
 
-.featured-text {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 62ch;
+/* Category icon rail. */
+.icon-rail {
+  margin-bottom: 36px;
 }
 
-.featured-title {
-  font-size: var(--step-3);
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.featured-meta {
-  font-weight: 600;
-  color: var(--muted);
-}
-
-.featured-blurb {
-  font-size: var(--step-1);
-  line-height: 1.45;
-}
-
-.featured-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 8px;
-}
-
-.shortcuts {
-  margin-bottom: 48px;
-}
-
-.shortcuts-title,
-.rail-head h2 {
-  font-size: var(--step-2);
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.shortcuts-title {
-  margin-bottom: 16px;
-}
-
-.shortcut-list {
+.icon-rail-list {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 10px;
 }
 
-.shortcut {
+.icon-tile {
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  min-height: 76px;
-  padding: 12px 18px;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 10px 6px 10px;
+  text-align: center;
+  font-size: var(--step--1);
+  font-weight: 700;
+  line-height: 1.25;
+  text-decoration: none;
   background: var(--panel);
   border: 1px solid var(--line);
-  border-left: 4px solid var(--action);
-  border-radius: var(--radius-s);
-  text-decoration: none;
+  border-radius: 12px;
+  transition: border-color 150ms, background-color 150ms;
 }
 
-.shortcut:hover {
+.icon-tile:hover {
   background: var(--panel-raised);
+  border-color: var(--mint);
 }
 
-.shortcut-name {
-  font-size: var(--step-1);
-  font-weight: 700;
+.icon-tile-art {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--mint);
+  background: rgb(95 242 200 / 0.12);
 }
 
-.shortcut-count {
-  font-size: var(--step--1);
-  color: var(--muted);
-}
-
-.shortcut-all {
-  border-left-color: var(--info);
+@media (max-width: 1099px) {
+  .icon-rail-list {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 112px;
+    overflow-x: auto;
+    padding: 2px 2px 8px;
+  }
 }
 
 .rail {
-  margin-bottom: 48px;
+  margin-bottom: 44px;
 }
 
 /* Rails get their item count from the backend (limit 6), so columns are fixed to fill whole rows. */
@@ -758,20 +1083,33 @@ select {
 
 .rail-head {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
+}
+
+.rail-head h2 {
+  font-size: var(--step-2);
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .rail-more {
-  color: var(--action);
-  font-weight: 600;
-  white-space: nowrap;
-  text-underline-offset: 3px;
-  min-height: 44px;
   display: inline-flex;
   align-items: center;
+  min-height: 40px;
+  padding: 0 16px;
+  color: var(--mint);
+  font-weight: 700;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid rgb(95 242 200 / 0.5);
+  border-radius: 20px;
+}
+
+.rail-more:hover {
+  background: rgb(95 242 200 / 0.1);
 }
 
 .load-error {
@@ -1361,7 +1699,8 @@ select {
 
 /* ---------- cart page ---------- */
 
-.cart {
+.cart,
+.checkout {
   padding-top: 32px;
 }
 
@@ -1596,24 +1935,6 @@ select {
 }
 
 /* ---------- accounts, checkout and orders (stage 7) ---------- */
-
-.nav-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  padding-inline: 12px;
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  color: var(--text);
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.nav-button:hover {
-  border-bottom-color: var(--line-strong);
-}
 
 .button-block {
   width: 100%;
@@ -2082,18 +2403,18 @@ code {
 
 /* ---------- add-to-cart dialog ---------- */
 
-/* Enters in 200 ms, leaves in 120 ms. allow-discrete keeps the dialog and its backdrop on screen
-   while they fade out after close(). */
+/* A compact centred panel over a darkened page. Enters in 200 ms, leaves in 120 ms;
+   allow-discrete keeps it and its backdrop on screen while they fade after close(). */
 .added-dialog {
-  width: min(440px, calc(100vw - 32px));
+  width: min(380px, calc(100vw - 32px));
   padding: 0;
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-radius: var(--radius-m);
-  box-shadow: 0 24px 64px rgb(8 2 30 / 0.6);
+  border-radius: 14px;
+  box-shadow: 0 28px 70px rgb(4 1 20 / 0.7);
   opacity: 0;
-  transform: scale(0.97);
+  transform: scale(0.96);
   transition:
     opacity 120ms ease-in,
     transform 120ms ease-in,
@@ -2108,8 +2429,9 @@ code {
   transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.added-dialog::backdrop {
-  background: rgb(12 4 40 / 0.72);
+.added-dialog::backdrop,
+.cart-preview::backdrop {
+  background: rgb(8 2 30 / 0.78);
   opacity: 0;
   transition:
     opacity 120ms ease-in,
@@ -2117,7 +2439,8 @@ code {
     display 120ms allow-discrete;
 }
 
-.added-dialog[open]::backdrop {
+.added-dialog[open]::backdrop,
+.cart-preview[open]::backdrop {
   opacity: 1;
   transition-duration: 200ms;
 }
@@ -2125,202 +2448,268 @@ code {
 @starting-style {
   .added-dialog[open] {
     opacity: 0;
-    transform: scale(0.96);
+    transform: scale(0.94);
   }
 
-  .added-dialog[open]::backdrop {
+  .added-dialog[open]::backdrop,
+  .cart-preview[open]::backdrop {
     opacity: 0;
   }
 }
 
-/* The page behind a modal dialog does not scroll. */
-html:has(.added-dialog[open]) {
+/* The page behind a modal panel does not scroll. */
+html:has(.added-dialog[open], .cart-preview[open]) {
   overflow: hidden;
 }
 
 .added-box {
-  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 30px 24px 24px;
+  text-align: center;
+}
+
+.added-icon {
+  margin-bottom: 14px;
+  color: var(--text);
+}
+
+/* The check badge settles in just after the panel. */
+.added-icon-badge {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: badge-in 260ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
 }
 
 .added-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 0 8px;
-  font-size: var(--step-1);
+  margin: 0 0 6px;
+  font-size: var(--step-2);
+  font-weight: 800;
 }
 
-.added-title::before {
-  content: '';
-  flex: none;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--good)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a0b45' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
-    center / 14px no-repeat;
-}
-
-.added-box p {
+.added-line {
   margin: 0;
+  color: var(--muted);
 }
 
 .added-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
-  margin-top: 20px;
-}
-
-.added-actions .button {
-  flex: 1 1 160px;
+  width: 100%;
+  margin-top: 22px;
 }
 
 /* ---------- header cart preview ---------- */
 
-.cart-nav {
-  position: relative;
-  display: flex;
-  align-items: stretch;
+/* A modal panel anchored under the Cart control (CartNav measures where), over a dimmed page.
+   In 180 ms, out 120 ms. */
+.cart-preview {
+  position: fixed;
+  inset: var(--anchor-top, 72px) var(--anchor-right, 16px) auto auto;
+  margin: 0;
+  width: min(410px, calc(100vw - 16px));
+  max-width: none;
+  max-height: calc(100dvh - var(--anchor-top, 72px) - 16px);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  box-shadow: 0 28px 70px rgb(4 1 20 / 0.7);
+  opacity: 0;
+  transform: translateY(-8px);
+  transform-origin: top right;
+  transition:
+    opacity 120ms ease-in,
+    transform 120ms ease-in,
+    overlay 120ms ease-in allow-discrete,
+    display 120ms ease-in allow-discrete;
 }
 
-.cart-toggle {
-  display: inline-grid;
+.cart-preview[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@starting-style {
+  .cart-preview[open] {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+.preview-box {
+  padding: 14px 18px 18px;
+}
+
+.preview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+.preview-head h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: var(--step-1);
+  font-weight: 800;
+}
+
+.preview-count {
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.icon-button {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  display: grid;
   place-items: center;
-  min-width: 36px;
-  min-height: 44px;
-  padding: 0 6px;
   color: var(--text);
-  background: none;
-  border: 0;
-  border-bottom: 3px solid transparent;
+  background: rgb(255 255 255 / 0.06);
+  border: 1px solid var(--line);
+  border-radius: 50%;
   cursor: pointer;
 }
 
-.cart-toggle:hover,
-.cart-toggle[aria-expanded='true'] {
-  border-bottom-color: var(--line-strong);
+.icon-button:hover {
+  background: rgb(255 255 255 / 0.12);
 }
 
-.cart-toggle svg {
-  transition: transform 160ms ease-out;
-}
-
-.cart-toggle[aria-expanded='true'] svg {
-  transform: rotate(180deg);
-}
-
-/* In 160 ms, out 100 ms (CartNav waits that long before removing it). */
-.cart-preview {
-  position: absolute;
-  top: calc(100% + 8px);
-  right: 0;
-  z-index: 20;
-  width: 360px;
-  max-height: min(70vh, 560px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: 16px;
-  background: var(--panel);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-m);
-  box-shadow: 0 20px 48px rgb(8 2 30 / 0.55);
-  transform-origin: top right;
-  animation: preview-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-.cart-preview-closing {
-  animation: preview-out 100ms ease-in forwards;
-}
-
-@keyframes preview-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-}
-
-@keyframes preview-out {
-  to {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-}
-
-.cart-preview > p {
-  margin: 0 0 12px;
-}
-
-.cart-preview .button + .button {
-  margin-top: 8px;
-}
-
-.cart-preview-title {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 0 12px;
-  font-size: var(--step-0);
-}
-
-.cart-preview-count {
-  color: var(--muted);
-  font-size: var(--step--1);
-  font-weight: 600;
-}
-
-.cart-preview-lines {
+.preview-lines {
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.preview-line {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 0;
   border-top: 1px solid var(--line);
 }
 
-.cart-preview-lines li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas: 'name price' 'qty price';
-  column-gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
+.preview-thumb {
+  width: 52px;
+  border-radius: 6px;
 }
 
-.cart-preview-name {
-  grid-area: name;
+.preview-name {
   font-weight: 700;
+  line-height: 1.3;
   overflow-wrap: anywhere;
 }
 
-.cart-preview-qty {
-  grid-area: qty;
-  color: var(--muted);
+.preview-seller {
   font-size: var(--step--1);
+  color: var(--muted);
 }
 
-.cart-preview-price {
-  grid-area: price;
-  align-self: center;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-
-.cart-preview-total {
+.preview-controls {
   display: flex;
-  justify-content: space-between;
-  margin: 12px 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+}
+
+.stepper button {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.stepper button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.1);
+}
+
+.stepper button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.stepper-value {
+  min-width: 22px;
+  text-align: center;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
 
-.cart-preview-note,
-.cart-preview-error {
+.preview-price {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.preview-total {
+  display: flex;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: var(--step-1);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.button-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.preview-loading {
+  padding: 14px 0;
+  color: var(--muted);
+}
+
+.preview-error,
+.preview-note {
+  margin-bottom: 10px;
   color: var(--danger);
 }
 
-.cart-preview .filters-loading {
-  padding: 4px 0;
+.preview-empty p {
+  margin: 6px 0 14px;
+  color: var(--muted);
 }
 
 /* ---------- checkout progress ---------- */
@@ -2436,27 +2825,71 @@ html:has(.added-dialog[open]) {
 }
 
 @media (max-width: 640px) {
-  /* The preview hangs from the whole header, full width under it. */
-  .cart-nav {
-    position: static;
-  }
-
-  .cart-preview {
-    top: 100%;
-    left: var(--gutter);
-    right: var(--gutter);
-    width: auto;
-    max-height: calc(100dvh - 150px);
-    margin-top: 4px;
-    transform-origin: top center;
-  }
-
   .steps {
     margin-top: -4px;
   }
 }
 
+/* The flow header's progress: centred, larger dots, the line between the first and last. */
+.steps-header {
+  margin: 0;
+  justify-self: center;
+  width: min(640px, 100%);
+}
+
+.steps-header ol {
+  max-width: none;
+}
+
+.steps-header .step {
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  font-size: var(--step-0);
+}
+
+.steps-header ol::before,
+.steps-header ol::after {
+  top: 16px;
+  left: calc(100% / 6);
+  right: calc(100% / 6);
+  height: 4px;
+  margin-top: -2px;
+}
+
+.steps-header .step-dot {
+  width: 32px;
+  height: 32px;
+}
+
+.steps-header .step-current .step-dot {
+  box-shadow: inset 0 0 0 5px var(--panel), inset 0 0 0 16px var(--action);
+}
+
+.product-meta {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+/* Sideways-scrolling rows get a slim themed scrollbar instead of the platform's heavy one. */
+.product-rail,
+.icon-rail {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+
+/* The category row is a single line of links; the cut-off last link already shows it scrolls. */
+.category-list {
+  scrollbar-width: none;
+}
+
 /* ---------- responsive ---------- */
+
+@media (max-width: 1099px) {
+  .header-row {
+    gap: 18px;
+  }
+}
 
 @media (max-width: 900px) {
   .header-row {
@@ -2472,16 +2905,30 @@ html:has(.added-dialog[open]) {
     max-width: none;
   }
 
-  .featured-inner,
+  .hero {
+    grid-template-columns: minmax(0, 1fr) 190px;
+    gap: 28px;
+    padding: 32px;
+  }
+
   .product-top {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
 
-  .featured-cover,
   .product-top > .cover {
     width: min(240px, 60vw);
   }
+
+  .flow-row {
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      'brand back'
+      'steps steps';
+    justify-content: space-between;
+    gap: 8px 16px;
+  }
+
 }
 
 @media (max-width: 640px) {
@@ -2489,8 +2936,39 @@ html:has(.added-dialog[open]) {
     --gutter: 16px;
   }
 
-  .featured {
-    padding-block: 24px;
+  .header-control {
+    padding: 0 8px;
+  }
+
+  .hero-wrap {
+    margin-top: 16px;
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
+    min-height: 0;
+    padding: 22px 18px 24px;
+  }
+
+  .hero-cover {
+    order: -1;
+    justify-self: start;
+    width: 112px;
+  }
+
+  /* The blurb is on the product page; here the price and actions stay in the first screen. */
+  .hero-blurb {
+    display: none;
+  }
+
+  .preview-actions .button {
+    padding-inline: 10px;
+    white-space: nowrap;
+  }
+
+  .hero-title {
+    font-size: 2.125rem;
   }
 
   /* Rails scroll sideways on phones instead of becoming a long column. */
@@ -2515,74 +2993,31 @@ html:has(.added-dialog[open]) {
     gap: 14px 10px;
   }
 
-}
-
-@media (max-width: 640px) {
-  /* Phones: brand on top, then search, then the menu as one full-width row. */
-  .header-row {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'brand' 'search' 'nav';
-    gap: 8px;
-    padding-block: 10px 0;
-  }
-
-  .main-nav {
-    justify-content: space-between;
-    border-top: 1px solid var(--line);
-    margin-inline: calc(var(--gutter) * -1);
-    padding-inline: calc(var(--gutter) - 8px);
-  }
-
-  .main-nav > a,
-  .cart-nav > a,
-  .nav-button {
-    white-space: nowrap;
-  }
-
-  .main-nav .nav-label {
-    position: static;
+  /* The preview spans the screen under the header controls. */
+  .cart-preview {
+    inset: var(--anchor-top, 72px) 8px auto 8px;
     width: auto;
-    height: auto;
-    overflow: visible;
-    clip-path: none;
   }
 }
 
-/* Small phones: the menu row has up to four items; keep them on one line at 360px. */
+/* Small phones: the key mark alone stands for the brand (the link is still named). */
 @media (max-width: 420px) {
-  .logo {
-    gap: 8px;
-  }
-
-  .logo-text {
-    font-size: 1.125rem;
-  }
-
-  .main-nav {
-    gap: 0;
-  }
-
-  .main-nav > a,
-  .cart-nav > a,
-  .nav-button {
-    padding-inline: 7px;
-  }
-
-  /* Five items when signed in (the cart preview button among them): still one line at 320px. */
-  .cart-toggle {
-    min-width: 30px;
-    padding-inline: 4px;
-  }
-}
-
-/* The smallest phones: the cart keeps its icon and count; its name stays "Cart" for screen readers. */
-@media (max-width: 359px) {
-  .main-nav .nav-label {
+  .header-row .logo-text,
+  .flow-row .logo-text {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+
+  .header-controls {
+    gap: 2px;
+  }
+
+  .header-control {
+    min-width: 40px;
+    padding: 0 6px;
   }
 }
 
@@ -2611,10 +3046,13 @@ html:has(.added-dialog[open]) {
       key-glow 900ms ease-out !important;
   }
 
-  /* The dialog and the cart preview fade without moving; the progress line and dots simply
-     show their final state, which the labels already spell out. */
+  /* The dialog and the cart preview fade without moving; product tiles change state without
+     lifting or zooming; the progress line and dots simply show their final state, which the
+     labels already spell out. */
   .added-dialog,
-  .added-dialog::backdrop {
+  .added-dialog::backdrop,
+  .cart-preview,
+  .cart-preview::backdrop {
     transform: none !important;
     transition:
       opacity 150ms ease-out,
@@ -2622,17 +3060,10 @@ html:has(.added-dialog[open]) {
       display 150ms allow-discrete !important;
   }
 
-  .cart-preview {
-    animation: fade-in 120ms ease-out !important;
-  }
-
-  .cart-preview-closing {
-    animation: fade-out 80ms ease-in forwards !important;
-  }
-}
-
-@keyframes fade-out {
-  to {
-    opacity: 0;
+  .tile,
+  .card-actions,
+  .card-media .cover,
+  .card-save {
+    transform: none !important;
   }
 }
