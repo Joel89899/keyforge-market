@@ -186,9 +186,12 @@ the build.
 
 1. Create a Neon project on the Free plan, in a European region close to Render's Frankfurt
    (pick it from the region list when creating the project).
-2. Copy the **direct** connection string (the host without `-pooler`). Migrations run at server
-   startup and take a session-level advisory lock, which Neon's pooled connections do not support;
-   Neon recommends direct connections for schema migrations. Keep the `sslmode=require` part.
+2. Copy both connection strings (or run `npx neon@latest env pull`, which writes them to a local
+   env file; never commit it). `DATABASE_URL` is the **pooled** string (host with `-pooler`), used
+   for app traffic. `DATABASE_URL_UNPOOLED` is the **direct** string, used for migrations and the
+   seed: migrations take a session-level advisory lock, which Neon's pooler does not support.
+   Keep the `sslmode=require` part. With only `DATABASE_URL` set, everything uses it, so in that
+   case it must be the direct string.
 3. Nothing else to set up: `pg_trgm` is supported, and the migrations create it.
 
 Free plan notes: the compute suspends after 5 minutes without queries and wakes on the next
@@ -210,7 +213,8 @@ it is lost, the purchased and unsold keys can no longer be read.
 1. Push the repository to GitHub (see the publication steps), then in Render choose
    **New > Blueprint** and select the repository. Render reads `render.yaml`: a free Docker web
    service named `keyforge-market` in Frankfurt with health check `/api/health`.
-2. When asked, enter `DATABASE_URL` (Neon direct string), `KEY_ENCRYPTION_KEY` (step 2) and
+2. When asked, enter `DATABASE_URL` (Neon pooled string), `DATABASE_URL_UNPOOLED` (Neon direct
+   string), `KEY_ENCRYPTION_KEY` (step 2) and
    `APP_ORIGIN` (the service URL, e.g. `https://keyforge-market.onrender.com`, no trailing slash;
    if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE` and
    `TRUST_PROXY` are already `true` in the file.
@@ -232,6 +236,7 @@ out of the shell history and off the screen:
 ```bash
 cd backend
 read -rs DATABASE_URL && export DATABASE_URL          # paste the Neon direct string
+                                                      # (the seed uses DATABASE_URL_UNPOOLED if set)
 read -rs KEY_ENCRYPTION_KEY && export KEY_ENCRYPTION_KEY
 go run ./cmd/seed                                     # never -reset against production
 unset DATABASE_URL KEY_ENCRYPTION_KEY

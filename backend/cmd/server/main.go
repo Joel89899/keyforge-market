@@ -57,7 +57,7 @@ func run() error {
 
 	// Free hosting tiers have no separate release step, so the server applies pending migrations
 	// itself. goose takes a Postgres advisory lock, so two instances cannot migrate at once.
-	if err := db.Migrate(ctx, cfg.DatabaseURL); err != nil {
+	if err := db.Migrate(ctx, cfg.MigrationURL); err != nil {
 		return err
 	}
 

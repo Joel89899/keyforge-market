@@ -37,10 +37,10 @@ func run(reset bool) error {
 		return err
 	}
 	ctx := context.Background()
-	if err := db.Migrate(ctx, cfg.DatabaseURL); err != nil {
+	if err := db.Migrate(ctx, cfg.MigrationURL); err != nil {
 		return err
 	}
-	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
+	pool, err := pgxpool.New(ctx, cfg.MigrationURL) // a one-off admin job: direct connection
 	if err != nil {
 		return err
 	}

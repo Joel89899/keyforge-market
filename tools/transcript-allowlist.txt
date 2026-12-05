@@ -2,3 +2,7 @@
 # Format: <literal string>  # reason
 # Keep this list short; every entry must be a value that never was a real credential.
 postgres://u:realpass@host/db  # planted on purpose on 2026-12-05 to prove the secret scan blocks database URLs
+postgres://keyforge:<pw=keyforge_dev_only>@  # masked output of the 2026-12-05 pre-publication history scan; the dev-only password label, not a credential
+postgres://u:<masked>@  # masked output of the same scan; the password is replaced by the word <masked>
+postgres://u:[^@  # a regex fragment from the same scan's command line, not a value
+postgres://u:...@  # an elided display of the planted fixture above, not a value
