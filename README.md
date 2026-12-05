@@ -73,11 +73,15 @@ server in Claude Code (with the system Chromium).
   Filter counts follow the current search and the other filters.
 - **Product page**: compares every seller's offer (price, difference from the lowest, stock,
   rating, sales, verified sellers), sortable by price or rating, with add to cart. On phones each
-  offer is a card with a full-width button.
+  offer is a card with a full-width button. A successful add opens a short confirmation dialog
+  ("Continue shopping" or "View cart"); stock and per-order limits are explained inline instead.
+- **Header cart**: the Cart link goes to `/cart`; the arrow next to it opens a compact preview
+  with names, quantities and prices from `/api/cart/quote` (loading, error and empty states).
 - **Cart** (`/cart`): kept in this browser only (offer ids and quantities). Prices, titles and
   stock always come from `/api/cart/quote`; lines with too little stock or a withdrawn offer are
   flagged and left out of the total. "Check out" leads to checkout, through sign-in for guests.
-  Signing in or up keeps the cart.
+  Signing in or up keeps the cart. Cart, checkout and order pages show the progress Cart, Payment,
+  Keys delivered; only a paid order completes it.
 - **Sign in and sign up** (`/signin`, `/signup`): return to the page that asked (only paths on
   this site). The sign-in page shows the demo account and can fill it in.
 - **Checkout** (`/checkout`, signed in): order summary priced by the API and a simulated card

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { test } from './helpers'
+import { closeAddedDialog, test } from './helpers'
 
 test('the lowest offer has the filled button; the others are outlined but work the same', async ({ page }) => {
   await page.goto('/product/hollow-knight-steam-global')
@@ -20,6 +20,7 @@ test('the lowest offer has the filled button; the others are outlined but work t
   for (const l of looks) expect(l.height).toBeGreaterThanOrEqual(44)
   // An outlined button adds to the cart like the filled one.
   await buttons.nth(1).click()
+  await closeAddedDialog(page)
   await expect(page.getByRole('link', { name: /^Cart/ })).toHaveAccessibleName('Cart 1 key')
 })
 

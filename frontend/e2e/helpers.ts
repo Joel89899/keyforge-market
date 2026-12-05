@@ -36,7 +36,15 @@ export function uniqueEmail(tag: string) {
 export async function addLowestToCart(page: Page, slug: string) {
   await page.goto(`/product/${slug}`)
   await page.getByRole('button', { name: 'Add lowest price to cart' }).click()
-  await expect(page.getByRole('status').filter({ hasText: 'Added' })).toHaveText(/Added/)
+  await closeAddedDialog(page)
+}
+
+/** Waits for the add-to-cart confirmation and closes it with "Continue shopping". */
+export async function closeAddedDialog(page: Page) {
+  const dialog = page.getByRole('dialog', { name: 'Added to your cart' })
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: 'Continue shopping' }).click()
+  await expect(dialog).toBeHidden()
 }
 
 /** Opens the cart through the header link, as a user would. */

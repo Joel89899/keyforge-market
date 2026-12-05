@@ -390,3 +390,35 @@ revealed key pops in, settles, and its dashed border glows briefly; focus still 
 Nothing autoplays, loops, slides sideways, bounces or reacts to scrolling, and prices and totals
 never animate. With reduced motion, every movement is off: the cover stays still, and the other
 three become fades or a fading ring, so each change is still visible.
+
+## 35. Add-to-cart dialog, header cart preview and checkout progress
+
+These adapt three ideas from the brief's shopping-flow reference (acknowledge the add, preview
+the cart in place, show where checkout is) in Keyforge's own look; nothing is copied from it.
+
+**Dialog.** A successful add opens a native modal `<dialog>`: it takes focus (on "Continue
+shopping"), keeps keyboard and screen reader focus inside, closes with Escape or a click on the
+backdrop, and the page behind does not scroll. On close, focus returns to the button that was
+pressed, or to the "in your cart" note when that add filled the offer and its button disappeared.
+The dialog's title and description are what a screen reader hears; the page's live region now
+speaks only refusals, so a success is not announced twice. Stock and per-order limits are not
+successes, so they stay inline and never open the dialog. The inline note from the motion pass
+stays under the button as a lasting record after the dialog closes.
+
+**Preview.** The header keeps its Cart link to `/cart` (and its count); a separate button opens a
+compact preview as a disclosure, not a modal: Escape (focus back to the button when it was
+inside), a click or tap outside, moving focus out of it, or any navigation closes it. The browser
+cart holds only offer ids and quantities, so names, quantities and prices come from
+`/api/cart/quote`, fetched each time it opens; until that answers it says "Loading your cart",
+and a failed quote offers "Try again". On phones it hangs full width under the header.
+
+**Progress.** Cart, Payment, Keys delivered, from a small pure function with unit tests. Cart is
+current on `/cart`, Payment on `/checkout` (also after a decline, which stays there), and "Keys
+delivered" is complete only for a paid order. A declined order's page marks Payment as declined
+and leaves delivery not reached, so it can never look finished. Each step also says its state in
+text ("done", "current step", "not yet"), not only by colour.
+
+**Motion.** The dialog enters in 200 ms and leaves in 120 ms; the preview in 160 ms and out in
+100 ms; the progress line grows once from the step the buyer came from, and the current dot and
+new check marks settle in. With reduced motion the dialog and preview only fade and the progress
+shows its final state at once. No page transitions, loops or price animation.

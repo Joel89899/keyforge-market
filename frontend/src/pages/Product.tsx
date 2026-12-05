@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { AddedDialog, type Added } from '../components/AddedDialog'
 import { Cover } from '../components/Cover'
 import { Price } from '../components/Price'
 import type { Offer, ProductDetail } from '../lib/api'
@@ -19,16 +20,25 @@ export function Product() {
   const cart = useCart()
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [offerSort, setOfferSort] = useState<OfferSort>('price')
-  // When adding fills an offer's limit its button disappears; move focus to the note that
-  // replaces it so keyboard users are not dropped to the top of the page.
-  const focusNote = useRef<number | null>(null)
   // Each message gets a new id so the visible note remounts and its entrance plays on every add.
   const feedbackId = useRef(0)
-  useEffect(() => {
-    if (focusNote.current === null) return
-    document.getElementById(`offer-note-${focusNote.current}`)?.focus()
-    focusNote.current = null
-  })
+  // A successful add opens the confirmation dialog; `added` stays set while it closes so its
+  // content does not vanish mid-fade.
+  const [added, setAdded] = useState<Added | null>(null)
+  const [dialogOpen, setDialogOpen] = useState(false)
+  // The control that opened the dialog, and its offer, to return focus to on close.
+  const returnTo = useRef<{ el: HTMLElement; offerId: number } | null>(null)
+
+  function dialogClosed() {
+    setDialogOpen(false)
+    const r = returnTo.current
+    returnTo.current = null
+    if (!r) return
+    // When the add filled an offer's limit its button is gone; the note that replaced it takes
+    // focus instead, so keyboard users are not dropped at the top of the page.
+    const target = r.el.isConnected ? r.el : document.getElementById(`offer-note-${r.offerId}`) ?? document.getElementById('offers-title')
+    target?.focus()
+  }
 
   if (res.status === 'loading') return <div className="wrap product"><div className="cover cover-large skeleton" aria-hidden="true" /></div>
   if (res.status === 'error') return res.error.status === 404 ? <NotFound what="game" /> : <LoadError message="This game could not load." onRetry={res.retry} />
@@ -45,14 +55,17 @@ export function Product() {
   const lowestIds = lowestPriced(p.offers)
   const inCart = (o: Offer) => cart.find((l) => l.offerId === o.id)?.quantity ?? 0
 
-  function add(o: Offer, at: Feedback['at']) {
+  function add(o: Offer, at: Feedback['at'], trigger: HTMLElement) {
     const r = addToCart(cart, o.id, o.stock)
     if (r.outcome === 'added' || r.outcome === 'increased') {
       writeCart(r.lines)
       const q = r.lines.find((l) => l.offerId === o.id)?.quantity ?? 0
-      if (at === 'offers' && q >= Math.min(o.stock, MAX_QUANTITY)) focusNote.current = o.id
       const n = cartCount(r.lines)
-      setFeedback({ id: ++feedbackId.current, at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
+      const id = ++feedbackId.current
+      setFeedback({ id, at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
+      returnTo.current = { el: trigger, offerId: o.id }
+      setAdded({ id, title: p.title, platform: p.platform.name, region: p.region.name, seller: o.seller.name, quantity: q })
+      setDialogOpen(true)
     } else {
       setFeedback({ id: ++feedbackId.current, at, ok: false, text: refusal(r.outcome, o) })
     }
@@ -60,8 +73,10 @@ export function Product() {
 
   return (
     <div className="wrap product">
-      {/* One live region, present from the start, so each cart message is announced once. */}
-      <p className="visually-hidden" role="status">{feedback?.text ?? ''}</p>
+      {/* One live region, present from the start, for refusals. A successful add is announced
+          by the dialog it opens (its title and description), so it is not repeated here. */}
+      <p className="visually-hidden" role="status">{feedback && !feedback.ok ? feedback.text : ''}</p>
+      <AddedDialog added={added} open={dialogOpen} onClose={dialogClosed} />
       <nav aria-label="Breadcrumb" className="breadcrumb">
         <ol>
           <li><Link to="/store">Store</Link></li>
@@ -82,7 +97,7 @@ export function Product() {
           <Price product={p} size="large" />
           {lowest ? (
             <div className="buy-box">
-              <button type="button" className="button button-primary" onClick={() => add(lowest, 'top')}>
+              <button type="button" className="button button-primary" onClick={(e) => add(lowest, 'top', e.currentTarget)}>
                 Add lowest price to cart
               </button>
               <p className="buy-box-note">
@@ -132,7 +147,7 @@ export function Product() {
                 </div>
                 <div className="offer-action">
                   {o.in_stock && qty < Math.min(o.stock, MAX_QUANTITY) && (
-                    <button type="button" className={lowestIds.has(o.id) && !qty ? 'button button-primary' : 'button button-secondary'} onClick={() => add(o, 'offers')}
+                    <button type="button" className={lowestIds.has(o.id) && !qty ? 'button button-primary' : 'button button-secondary'} onClick={(e) => add(o, 'offers', e.currentTarget)}
                       aria-label={`${qty ? 'Add another' : 'Add to cart'}: ${p.title} from ${o.seller.name}, ${formatEUR(o.price_cents)}`}>
                       {qty ? 'Add another' : 'Add to cart'}
                     </button>

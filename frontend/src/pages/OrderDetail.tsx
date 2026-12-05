@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
+import { CheckoutSteps } from '../components/CheckoutSteps'
 import { KeyReveal } from '../components/KeyReveal'
 import type { Order } from '../lib/api'
 import { formatEUR } from '../lib/money'
@@ -29,6 +30,8 @@ export function OrderDetail() {
     <div className="wrap order">
       <p className="breadcrumb-back"><Link to="/orders">All orders</Link></p>
       <h1 className="store-title" ref={heading} tabIndex={-1}>Order {orderNumber(o.id)}</h1>
+      {/* Delivery shows as done only for a paid order; a declined one stops at Payment. */}
+      <CheckoutSteps stage={paid ? 'paid' : 'declined'} />
       {justPaid && paid && <p className="order-confirmed">Payment received. Your keys are ready below.</p>}
       <div className="order-head">
         <p className={paid ? 'order-status order-paid' : 'order-status order-failed'}>{paid ? 'Paid' : 'Payment declined'}</p>

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { CheckoutSteps } from '../components/CheckoutSteps'
 import { Field } from '../components/Field'
 import { ApiError, postJSON, type Order } from '../lib/api'
 import { useAuth } from '../lib/useAuth'
@@ -114,6 +115,7 @@ export function Checkout() {
   return (
     <div className="wrap checkout">
       <h1 className="store-title">Check out</h1>
+      <CheckoutSteps stage="payment" />
       <div className="checkout-layout">
         <section className="checkout-summary panel" aria-labelledby="summary-title">
           <h2 id="summary-title">Order summary</h2>

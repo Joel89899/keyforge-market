@@ -193,7 +193,8 @@ select {
   gap: 8px;
 }
 
-.main-nav a {
+.main-nav > a,
+.cart-nav > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -204,8 +205,10 @@ select {
   border-bottom: 3px solid transparent;
 }
 
-.main-nav a:hover,
-.main-nav a.active {
+.main-nav > a:hover,
+.main-nav > a.active,
+.cart-nav > a:hover,
+.cart-nav > a.active {
   border-bottom-color: var(--action);
 }
 
@@ -2077,6 +2080,382 @@ code {
   }
 }
 
+/* ---------- add-to-cart dialog ---------- */
+
+/* Enters in 200 ms, leaves in 120 ms. allow-discrete keeps the dialog and its backdrop on screen
+   while they fade out after close(). */
+.added-dialog {
+  width: min(440px, calc(100vw - 32px));
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  box-shadow: 0 24px 64px rgb(8 2 30 / 0.6);
+  opacity: 0;
+  transform: scale(0.97);
+  transition:
+    opacity 120ms ease-in,
+    transform 120ms ease-in,
+    overlay 120ms ease-in allow-discrete,
+    display 120ms ease-in allow-discrete;
+}
+
+.added-dialog[open] {
+  opacity: 1;
+  transform: none;
+  transition-duration: 200ms;
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.added-dialog::backdrop {
+  background: rgb(12 4 40 / 0.72);
+  opacity: 0;
+  transition:
+    opacity 120ms ease-in,
+    overlay 120ms allow-discrete,
+    display 120ms allow-discrete;
+}
+
+.added-dialog[open]::backdrop {
+  opacity: 1;
+  transition-duration: 200ms;
+}
+
+@starting-style {
+  .added-dialog[open] {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+
+  .added-dialog[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* The page behind a modal dialog does not scroll. */
+html:has(.added-dialog[open]) {
+  overflow: hidden;
+}
+
+.added-box {
+  padding: 24px;
+}
+
+.added-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 8px;
+  font-size: var(--step-1);
+}
+
+.added-title::before {
+  content: '';
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--good)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%231a0b45' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+}
+
+.added-box p {
+  margin: 0;
+}
+
+.added-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.added-actions .button {
+  flex: 1 1 160px;
+}
+
+/* ---------- header cart preview ---------- */
+
+.cart-nav {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+}
+
+.cart-toggle {
+  display: inline-grid;
+  place-items: center;
+  min-width: 36px;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--text);
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+
+.cart-toggle:hover,
+.cart-toggle[aria-expanded='true'] {
+  border-bottom-color: var(--line-strong);
+}
+
+.cart-toggle svg {
+  transition: transform 160ms ease-out;
+}
+
+.cart-toggle[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+
+/* In 160 ms, out 100 ms (CartNav waits that long before removing it). */
+.cart-preview {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  width: 360px;
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  box-shadow: 0 20px 48px rgb(8 2 30 / 0.55);
+  transform-origin: top right;
+  animation: preview-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cart-preview-closing {
+  animation: preview-out 100ms ease-in forwards;
+}
+
+@keyframes preview-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+
+@keyframes preview-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.cart-preview > p {
+  margin: 0 0 12px;
+}
+
+.cart-preview .button + .button {
+  margin-top: 8px;
+}
+
+.cart-preview-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  font-size: var(--step-0);
+}
+
+.cart-preview-count {
+  color: var(--muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.cart-preview-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.cart-preview-lines li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: 'name price' 'qty price';
+  column-gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.cart-preview-name {
+  grid-area: name;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.cart-preview-qty {
+  grid-area: qty;
+  color: var(--muted);
+  font-size: var(--step--1);
+}
+
+.cart-preview-price {
+  grid-area: price;
+  align-self: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.cart-preview-total {
+  display: flex;
+  justify-content: space-between;
+  margin: 12px 0;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.cart-preview-note,
+.cart-preview-error {
+  color: var(--danger);
+}
+
+.cart-preview .filters-loading {
+  padding: 4px 0;
+}
+
+/* ---------- checkout progress ---------- */
+
+.steps {
+  margin: -8px 0 24px;
+}
+
+.steps ol {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 520px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Dots and labels sit at the left of each column, in line with the page heading. The track and
+   its yellow fill run from the first dot's centre to the last one's; the fill grows once, from
+   the step the buyer came from to this one. */
+.steps ol::before,
+.steps ol::after {
+  content: '';
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  right: calc(100% / 3 - 12px);
+  height: 3px;
+  margin-top: -1.5px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.steps ol::after {
+  background: var(--action);
+  transform-origin: left center;
+  transform: scaleX(var(--fill-to, 0));
+  animation: steps-fill 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes steps-fill {
+  from {
+    transform: scaleX(var(--fill-from, 0));
+  }
+}
+
+.step {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--step--1);
+  color: var(--muted);
+}
+
+.step-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 2px solid var(--line-strong);
+  color: var(--on-action);
+}
+
+.step-complete .step-dot {
+  background: var(--action);
+  border-color: var(--action);
+}
+
+.step-current {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.step-current .step-dot {
+  border: 3px solid var(--action);
+  background: var(--panel);
+  box-shadow: inset 0 0 0 4px var(--panel), inset 0 0 0 12px var(--action);
+  animation: step-current-in 260ms 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.step-complete .step-dot svg {
+  animation: step-check-in 220ms 200ms ease-out both;
+}
+
+.step-declined {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.step-declined .step-dot {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
+@keyframes step-current-in {
+  from {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes step-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@media (max-width: 640px) {
+  /* The preview hangs from the whole header, full width under it. */
+  .cart-nav {
+    position: static;
+  }
+
+  .cart-preview {
+    top: 100%;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    max-height: calc(100dvh - 150px);
+    margin-top: 4px;
+    transform-origin: top center;
+  }
+
+  .steps {
+    margin-top: -4px;
+  }
+}
+
 /* ---------- responsive ---------- */
 
 @media (max-width: 900px) {
@@ -2154,7 +2533,8 @@ code {
     padding-inline: calc(var(--gutter) - 8px);
   }
 
-  .main-nav a,
+  .main-nav > a,
+  .cart-nav > a,
   .nav-button {
     white-space: nowrap;
   }
@@ -2182,9 +2562,16 @@ code {
     gap: 0;
   }
 
-  .main-nav a,
+  .main-nav > a,
+  .cart-nav > a,
   .nav-button {
-    padding-inline: 8px;
+    padding-inline: 7px;
+  }
+
+  /* Five items when signed in (the cart preview button among them): still one line at 320px. */
+  .cart-toggle {
+    min-width: 30px;
+    padding-inline: 4px;
   }
 }
 
@@ -2222,5 +2609,30 @@ code {
     animation:
       fade-in 200ms ease-out,
       key-glow 900ms ease-out !important;
+  }
+
+  /* The dialog and the cart preview fade without moving; the progress line and dots simply
+     show their final state, which the labels already spell out. */
+  .added-dialog,
+  .added-dialog::backdrop {
+    transform: none !important;
+    transition:
+      opacity 150ms ease-out,
+      overlay 150ms allow-discrete,
+      display 150ms allow-discrete !important;
+  }
+
+  .cart-preview {
+    animation: fade-in 120ms ease-out !important;
+  }
+
+  .cart-preview-closing {
+    animation: fade-out 80ms ease-in forwards !important;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
   }
 }
