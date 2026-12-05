@@ -12,8 +12,8 @@ type QuickState = { status: 'idle' } | { status: 'loading' } | { status: 'error'
 
 /**
  * A product tile. With a mouse, hover or keyboard focus makes it the active tile: it lifts, its
- * cover crops in, and its actions appear in a panel layered over the space below it, so no other
- * tile moves. On touch screens the actions are always shown. The title link's overlay makes the
+ * cover crops in, and its actions rise over the lower part of the cover, inside the tile, so
+ * nothing outside it moves or is covered. On touch screens the actions are always shown. The title link's overlay makes the
  * whole tile one link; the save and action buttons sit above that overlay.
  */
 export function ProductCard({ product, headingLevel = 3 }: { product: ProductSummary; headingLevel?: 2 | 3 }) {
@@ -82,8 +82,13 @@ export function ProductCard({ product, headingLevel = 3 }: { product: ProductSum
         {product.in_stock ? (
           <button type="button" className="button button-primary button-small" onClick={quickAdd}
             aria-disabled={quick.status === 'loading' ? true : undefined}>
-            {/* The name starts with the visible words ("Add to cart for Hades"), so voice control works. */}
-            {quick.status === 'loading' ? 'Adding' : 'Add to cart'}<span className="visually-hidden"> for {product.title}</span>
+            {/* Each name starts with the visible words, so voice control works: "Add to cart for
+                Hades", then "Adding Hades to cart" while it works (shown as "Adding…"). */}
+            {quick.status === 'loading' ? (
+              <>Adding<span className="visually-hidden"> {product.title} to cart</span><span aria-hidden="true">…</span></>
+            ) : (
+              <>Add to cart<span className="visually-hidden"> for {product.title}</span></>
+            )}
           </button>
         ) : (
           <p className="card-sold-note">Sold out</p>

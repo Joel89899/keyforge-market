@@ -28,6 +28,8 @@ test('a successful add opens a confirmation dialog that works by keyboard and re
   await page.keyboard.press('Escape')
   await expect(dialog).toBeHidden()
   await expect(add).toBeFocused()
+  // The dialog was the one confirmation: no second "Added" note under the button.
+  await expect(page.locator('.cart-feedback')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden')
 
   // A second add counts accurately, in the dialog and the header.

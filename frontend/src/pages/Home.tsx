@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { Cover } from '../components/Cover'
+import { artworkFor } from '../lib/artwork'
 import { Price } from '../components/Price'
 import { ProductCard, ProductGridSkeleton } from '../components/ProductCard'
 import { ShortcutIcon } from '../components/ShortcutIcon'
@@ -58,15 +59,21 @@ function HomeSection({ sectionRef }: { sectionRef: SectionRef }) {
 }
 
 // A wide promotional panel built only from the featured product's real data (price, discount,
-// offers, stock). The artwork is drawn in CSS and SVG in Keyforge's colours; the product's own
-// hues stay on its cover, so the panel is violet whatever the product.
+// offers, stock). The game's key art fills the right and fades into Keyforge's violet on the left,
+// where the text sits; a game without art gets drawn light and its generated cover instead.
 function FeaturedHero({ section }: { section: FeaturedSection }) {
   const p = section.data.product
   const offers = p.offer_count === 1 ? '1 offer' : `${p.offer_count} offers`
+  const art = artworkFor(p.slug)
   return (
     <section className="wrap hero-wrap" aria-labelledby="featured-title">
-      <div className="hero">
-        <HeroArt />
+      <div className={art ? 'hero hero-has-art' : 'hero'}>
+        {art ? (
+          <img className="hero-image" src={art.wide} alt="" width={1280} height={413} fetchPriority="high" decoding="async"
+            style={{ objectPosition: `${art.focus}% 30%` }} />
+        ) : (
+          <HeroArt />
+        )}
         <div className="hero-text">
           <h2 className="hero-kicker">{section.title}</h2>
           <h3 id="featured-title" className="hero-title">{p.title}</h3>
@@ -88,9 +95,11 @@ function FeaturedHero({ section }: { section: FeaturedSection }) {
             </div>
           </div>
         </div>
-        <Link to={`/product/${p.slug}`} className="hero-cover" tabIndex={-1} aria-hidden="true">
-          <Cover product={p} size="large" />
-        </Link>
+        {!art && (
+          <Link to={`/product/${p.slug}`} className="hero-cover" tabIndex={-1} aria-hidden="true">
+            <Cover product={p} size="large" />
+          </Link>
+        )}
       </div>
     </section>
   )

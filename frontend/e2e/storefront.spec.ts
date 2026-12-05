@@ -54,6 +54,11 @@ test('hovering a card lifts it and shows its actions without moving its neighbou
   await expect(actions.getByRole('link', { name: /^View offers for / })).toBeVisible()
   await expect(tiles.nth(1).getByRole('button', { name: /^Save / })).toHaveCSS('opacity', '1')
   expect(await neighbours()).toEqual(before)
+  // The actions belong to the active card: they stay inside it, over its cover.
+  const tile = (await tiles.nth(1).boundingBox())!
+  const panel = (await actions.boundingBox())!
+  expect(panel.y).toBeGreaterThanOrEqual(tile.y - 1)
+  expect(panel.y + panel.height).toBeLessThanOrEqual(tile.y + tile.height + 1)
 
   // Keyboard: the title link, then Save, Add to cart and View offers, all revealed by focus.
   await page.mouse.move(0, 0)
@@ -120,11 +125,14 @@ test('quick add shows that it is working, and says so plainly when it fails', as
   await page.goto('/store?q=hollow+knight')
   const tile = card(page, 'Hollow Knight')
   await tile.hover()
-  // Located by its place, not its name: the name changes to "Adding" while it works.
+  // Located by its place, not its name: the name changes while it works.
   const add = tile.locator('.card-actions').getByRole('button')
   await expect(add).toHaveAccessibleName('Add to cart for Hollow Knight')
   await add.click()
-  await expect(add).toHaveAccessibleName('Adding for Hollow Knight')
+  // What is shown (the words for screen readers left out).
+  const shown = () => add.evaluate((b) => { const c = b.cloneNode(true) as HTMLElement; c.querySelectorAll('.visually-hidden').forEach((e) => e.remove()); return c.textContent })
+  await expect.poll(shown).toBe('Adding…')
+  await expect(add).toHaveAccessibleName('Adding Hollow Knight to cart')
   await expect(add).toHaveAttribute('aria-disabled', 'true')
   release()
   await expect(tile.locator('.card-error')).toContainText(/could not|went wrong/i)
@@ -161,4 +169,32 @@ test('saved games are kept in this browser and listed on the Saved page', async 
   await savedTile.getByRole('button', { name: 'Save Hollow Knight' }).click()
   await expect(page.getByRole('heading', { name: 'Nothing saved yet' })).toBeVisible()
   await expect(savedLink).toHaveAccessibleName('Saved')
+})
+
+test('covers and the hero use the bundled key art, loaded from this site', async ({ page }) => {
+  const outside: string[] = []
+  page.on('request', (r) => { if (r.resourceType() === 'image' && !r.url().startsWith('http://localhost:5174/')) outside.push(r.url()) })
+  await page.goto('/')
+  await expect(page.locator('[class*="skeleton"]')).toHaveCount(0)
+  const hero = page.locator('.hero-image')
+  await expect(hero).toHaveAttribute('src', /^\/art\/.+-wide\.webp$/)
+  await expect(hero).toHaveAttribute('alt', '') // decorative: the title is in the heading
+  const covers = page.locator('.product-rail .cover-image')
+  expect(await covers.count()).toBeGreaterThan(0)
+  await covers.first().scrollIntoViewIfNeeded()
+  await expect.poll(() => covers.first().evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+  expect(outside).toEqual([])
+})
+
+test('with reduced motion the active card shows its actions without lifting or zooming', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'hover only')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const tile = page.locator('.product-rail').first().locator('.tile').nth(1)
+  await tile.scrollIntoViewIfNeeded()
+  await tile.hover()
+  await expect(tile.locator('.card-actions')).toHaveCSS('opacity', '1')
+  await expect(tile).toHaveCSS('transform', 'none')
+  await expect(tile.locator('.card-media .cover')).toHaveCSS('transform', 'none')
+  await expect(tile).toHaveCSS('border-color', 'rgb(95, 242, 200)') // the mint outline still marks it
 })

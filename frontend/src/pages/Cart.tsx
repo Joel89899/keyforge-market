@@ -1,5 +1,5 @@
-import type { CSSProperties } from 'react'
 import { Link } from 'react-router'
+import { CoverThumb } from '../components/Cover'
 import type { QuoteLine } from '../lib/api'
 import { useQuote } from '../lib/useQuote'
 import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
@@ -74,12 +74,11 @@ export function Cart() {
 }
 
 function CartRow({ line, onQuantity, onRemove }: { line: QuoteLine; onQuantity: (q: number) => void; onRemove: () => void }) {
-  const style = { '--hue-a': line.product.cover_hue_a, '--hue-b': line.product.cover_hue_b } as CSSProperties
   const maxQty = Math.max(line.quantity, Math.min(MAX_QUANTITY, line.available))
   const unavailable = line.status === 'unavailable'
   return (
     <article className={line.status === 'ok' ? 'cart-row' : 'cart-row cart-row-problem'}>
-      <div className="cart-thumb cover" style={style} aria-hidden="true" />
+      <CoverThumb className="cart-thumb" slug={line.product.slug} hueA={line.product.cover_hue_a} hueB={line.product.cover_hue_b} />
       <div className="cart-row-main">
         <h2 className="cart-row-title">
           {unavailable ? 'Offer no longer available' : <Link to={`/product/${line.product.slug}`}>{line.product.title}</Link>}

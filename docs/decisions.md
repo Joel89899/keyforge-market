@@ -484,3 +484,32 @@ still the card form only.
 **Motion** stays within decision 34. The card reveal takes 180 ms in and 110 ms out, the preview
 180/120 ms, the dialog 200/120 ms. With reduced motion, cards change state without lifting or
 zooming and the overlays only fade.
+
+## 37. Official key art, cards with attached actions, one success confirmation
+
+**Artwork.** The generated diagonal covers and the drawn hero were the clearest sign of a
+prototype. The brief asked for original generated art and no Canva. The only image generator
+connected was Canva, and running a model on this laptop's 4 GB GPU is neither practical nor safe
+under load, so the agreed fallback was used: each game's official Steam library hero image (key
+art without text or logos), downloaded once and bundled as WebP (`docs/artwork-sources.md`).
+Nothing is loaded from another site at runtime (an e2e test checks every image request). One
+image serves all of a game's platform and region editions (`artworkFor`, unit tested). Covers are
+a 3:4 crop around each image's subject; the homepage hero uses the wide image on the right,
+fading into the violet panel where the text sits, and a band across the top on phones. Titles,
+platform labels, prices and buttons stay HTML. A game without art keeps the generated cover and
+drawn hero, so a new catalog entry never shows a broken image.
+
+**Card actions inside the card.** The hover panel from decision 36 hung below the card and could
+cover the next row or section. The actions now rise over the lower part of the cover on a dark
+scrim, in a box the exact size of the cover, inside the card's mint outline. Nothing moves and
+nothing outside the card is covered. While hidden they take no clicks, so a click on the cover
+still opens the game. Touch screens and narrow windows keep them always shown below the price.
+
+**One success confirmation.** The note under the product page's button after a successful add
+repeated the dialog, so it is gone. Refusals (stock and per-order limits) stay inline next to the
+button and are spoken once.
+
+**Loading label.** Quick add shows "Adding…" and is named "Adding <game> to cart" while it looks
+up the offers and adds; it stays disabled (`aria-disabled`, so focus stays on it) until done.
+Errors are shown and spoken as before.
+

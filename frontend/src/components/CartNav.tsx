@@ -4,6 +4,7 @@ import type { QuoteLine } from '../lib/api'
 import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
 import { formatEUR } from '../lib/money'
 import { useQuote } from '../lib/useQuote'
+import { CoverThumb } from './Cover'
 
 const EXIT_MS = 140 // the preview's exit in app.css, plus a little; shorter than its entrance
 
@@ -170,10 +171,9 @@ function PreviewLine({ line, onQuantity, onRemove }: { line: QuoteLine; onQuanti
   const unavailable = line.status === 'unavailable'
   const name = unavailable ? 'Offer no longer available' : line.product.title
   const max = Math.min(MAX_QUANTITY, line.available)
-  const thumb = { '--hue-a': line.product.cover_hue_a, '--hue-b': line.product.cover_hue_b } as CSSProperties
   return (
     <li className={line.status === 'ok' ? 'preview-line' : 'preview-line preview-line-problem'}>
-      <div className="preview-thumb cover" style={thumb} aria-hidden="true" />
+      <CoverThumb className="preview-thumb" slug={line.product.slug} hueA={line.product.cover_hue_a} hueB={line.product.cover_hue_b} />
       <div className="preview-info">
         <p className="preview-name">{name}</p>
         {!unavailable && <p className="preview-seller">{line.product.platform} key, sold by {line.seller.name}</p>}

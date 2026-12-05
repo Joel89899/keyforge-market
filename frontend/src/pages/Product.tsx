@@ -20,7 +20,8 @@ export function Product() {
   const cart = useCart()
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [offerSort, setOfferSort] = useState<OfferSort>('price')
-  // Each message gets a new id so the visible note remounts and its entrance plays on every add.
+  // Refusals only (stock and quantity limits). Each gets a new id so the note remounts and its
+  // entrance plays again when the same refusal repeats.
   const feedbackId = useRef(0)
   const { confirmAdded, announce } = useAddFlow()
   // "View offers" on a product card links to #offers: scroll there once the offers are shown.
@@ -51,14 +52,14 @@ export function Product() {
       writeCart(r.lines)
       const q = r.lines.find((l) => l.offerId === o.id)?.quantity ?? 0
       const n = cartCount(r.lines)
-      const id = ++feedbackId.current
-      setFeedback({ id, at, ok: true, text: `Added ${p.title} from ${o.seller.name}. Your cart has ${n === 1 ? '1 key' : `${n} keys`}.` })
+      // The dialog is the one confirmation of a success; an earlier refusal note goes away.
+      setFeedback(null)
       // When this add filled the offer its button disappears; focus then goes to the note that
       // replaced it, so keyboard users are not dropped at the top of the page.
       confirmAdded(n, trigger, q >= Math.min(o.stock, MAX_QUANTITY) ? `offer-note-${o.id}` : undefined)
     } else {
       const text = refusal(r.outcome, o)
-      setFeedback({ id: ++feedbackId.current, at, ok: false, text })
+      setFeedback({ id: ++feedbackId.current, at, text })
       announce(text)
     }
   }
@@ -183,13 +184,9 @@ function refusal(outcome: AddOutcome, o: Offer): string {
   }
 }
 
-type Feedback = { id: number; text: string; ok: boolean; at: 'top' | 'offers' }
+type Feedback = { id: number; text: string; at: 'top' | 'offers' }
 
-// The visible message, shown next to the button that was used (the live region above speaks it).
+// A refusal, shown next to the button that was used (the shared live region speaks it).
 function CartFeedback({ feedback }: { feedback: Feedback }) {
-  return (
-    <p className={feedback.ok ? 'cart-feedback' : 'cart-feedback cart-feedback-refused'}>
-      {feedback.text} {feedback.ok && <Link to="/cart">View cart</Link>}
-    </p>
-  )
+  return <p className="cart-feedback cart-feedback-refused">{feedback.text}</p>
 }

@@ -8,7 +8,7 @@ Stack: React + TypeScript (Vite) frontend, Go REST API, PostgreSQL.
 > (API and built app on one origin) builds and runs locally. It is not deployed yet; the steps are
 > in [Deployment](#deployment).
 
-**Demo data.** Game titles and developers are real. Release dates were entered from memory and not checked against a source. List prices are approximate. Region assignments, sales figures, sellers, offers, prices and key codes are invented. No game artwork is used; covers are generated with CSS.
+**Demo data.** Game titles and developers are real. Release dates were entered from memory and not checked against a source. List prices are approximate. Region assignments, sales figures, sellers, offers, prices and key codes are invented. Game artwork is each game's official Steam "library hero" image (key art without text or logos), downloaded once, cropped and stored as WebP in `frontend/public/art` (2.8 MB); the app never loads images from another site. Titles, platform labels, prices and buttons are HTML on top. A game without art falls back to a generated CSS cover. Sources per game: [docs/artwork-sources.md](docs/artwork-sources.md). No image from Eneba is used.
 
 ## Run locally
 
@@ -72,10 +72,10 @@ server in Claude Code (with the system Chromium).
   category link is a store filter or sort the API supports; there are no locale or currency
   switches because the store has neither.
 - **Homepage**: sections from `/api/home`, each loaded on its own. The featured game opens as a
-  wide hero (its own figures only: discount from list price and offers in stock), followed by a
+  wide hero with its key art (its own figures only: discount from list price and offers in stock), followed by a
   category tile row and the product rails with "See all" links.
 - **Product cards**: hovering or focusing a card lifts it and shows a heart (save), "Add to cart"
-  and "View offers" below it, layered over the gap so nothing around it moves. On touch screens
+  and "View offers" over the lower part of its cover, inside the card, so nothing around it moves. On touch screens
   and narrow windows the buttons are always shown. "Add to cart" loads the game's offers and adds
   the cheapest one in stock, with the same limits and confirmation as the product page; the
   card's summary price is never used for that.

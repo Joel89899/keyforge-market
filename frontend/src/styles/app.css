@@ -588,6 +588,30 @@ select {
   background: linear-gradient(to top, rgb(10 3 35 / 0.8) 0%, rgb(10 3 35 / 0.2) 45%, transparent 70%);
 }
 
+/* Key art fills the cover; the platform label stays on top, set in HTML. */
+.cover-image {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cover-art::before {
+  display: none;
+}
+
+/* Art needs only a light foot (no title is set on it). */
+.cover-art::after {
+  background: linear-gradient(to top, rgb(10 3 35 / 0.55) 0%, transparent 38%);
+}
+
+.cover-art.preview-thumb::after,
+.cover-art.cart-thumb::after {
+  display: none;
+}
+
 /* cqi units resolve against the cover only inside it, so spacing sits on the children. */
 .cover-platform {
   margin: 8cqi 8cqi 0;
@@ -768,8 +792,9 @@ select {
 }
 
 /* With a mouse on a wide screen, hover or keyboard focus makes the tile the active one: mint
-   outline, lifted forward, cover cropped in, save shown, and the actions in a panel layered
-   over the space below. Nothing else on the page moves. */
+   outline, lifted forward, cover cropped in, save shown, and the actions rising over the lower
+   part of the cover on a dark scrim. They live in a box the size of the cover, inside the tile,
+   so they belong to the card, never reach the next row or section, and nothing moves. */
 @media (hover: hover) and (pointer: fine) and (min-width: 641px) {
   .tile {
     transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 150ms, box-shadow 200ms;
@@ -779,6 +804,10 @@ select {
     transition: transform 280ms cubic-bezier(0.2, 0.8, 0.2, 1);
   }
 
+  .card-save {
+    z-index: 3;
+  }
+
   .card-save:not(.card-save-on) {
     opacity: 0;
     transform: scale(0.85);
@@ -786,30 +815,35 @@ select {
 
   .card-actions {
     position: absolute;
-    top: calc(100% - 6px);
-    left: -1px;
-    right: -1px;
-    padding: 12px 12px 12px;
-    background: var(--panel);
-    border: 1px solid var(--mint);
-    border-top: 0;
-    border-radius: 0 0 var(--radius-m) var(--radius-m);
-    box-shadow: 0 18px 32px rgb(8 2 30 / 0.55);
+    top: 0;
+    left: 0;
+    right: 0;
+    aspect-ratio: 3 / 4;
+    justify-content: flex-end;
+    padding: 12px;
+    border-radius: calc(var(--radius-m) - 1px) calc(var(--radius-m) - 1px) 0 0;
+    background: linear-gradient(to top, rgb(14 5 48 / 0.96) 0%, rgb(14 5 48 / 0.82) 34%, rgb(14 5 48 / 0) 62%);
     /* Faded out but still in the accessibility tree and the tab order: focusing a button
-       reveals it through :focus-within. pointer-events keeps it from catching clicks meant
-       for the row below. */
+       reveals it through :focus-within. The box never takes clicks itself, so the rest of the
+       cover still opens the game. */
     opacity: 0;
     pointer-events: none;
-    transform: translateY(-6px);
-    transition: opacity 110ms ease-in, transform 110ms ease-in;
+    transition: opacity 110ms ease-in;
+  }
+
+  .card-actions > * {
+    transform: translateY(8px);
+    transition: transform 110ms ease-in;
+  }
+
+  .card-error {
+    color: #ffb4b4;
   }
 
   .tile:hover,
   .tile:focus-within {
     z-index: 5;
     border-color: var(--mint);
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
     box-shadow: 0 0 0 1px var(--mint), 0 18px 36px rgb(8 2 30 / 0.5);
     transform: translateY(-4px);
   }
@@ -828,9 +862,24 @@ select {
   .tile:hover .card-actions,
   .tile:focus-within .card-actions {
     opacity: 1;
+    transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .tile:hover .card-actions > *,
+  .tile:focus-within .card-actions > * {
     pointer-events: auto;
     transform: none;
-    transition: opacity 180ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  /* The error stays readable even when the pointer leaves. */
+  .tile-has-error .card-actions {
+    opacity: 1;
+  }
+
+  .tile-has-error .card-actions > * {
+    pointer-events: auto;
+    transform: none;
   }
 }
 
@@ -911,6 +960,34 @@ select {
 .hero-skeleton {
   margin-top: 24px;
   background: var(--bg-deep);
+}
+
+.hero-image {
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: -2;
+  width: 74%;
+  height: 100%;
+  object-fit: cover;
+  /* The art fades into the violet panel well before the text column. */
+  mask-image: linear-gradient(to right, transparent 0%, #000 34%);
+}
+
+/* Keyforge's violet washes over the art's left and lower edges, so every game opens on the brand
+   colour and the text keeps its contrast. */
+.hero-has-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, #22107a 0%, rgb(34 16 122 / 0.9) 30%, rgb(34 16 122 / 0.25) 58%, transparent 80%),
+    linear-gradient(to top, rgb(21 7 71 / 0.6), transparent 45%);
+}
+
+.hero-has-art {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.7fr);
+  min-height: 380px;
 }
 
 .hero-art {
@@ -1557,16 +1634,11 @@ select {
   background: var(--panel);
 }
 
-.cart-feedback a {
-  color: var(--action);
-  font-weight: 700;
-}
-
 .cart-feedback-refused {
   border-color: var(--danger);
 }
 
-/* Product.tsx remounts the message on every add, so each click is acknowledged. */
+/* Product.tsx remounts the refusal each time, so a repeated refusal is still noticed. */
 .cart-feedback {
   transform-origin: left center;
   animation: feedback-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -2957,6 +3029,21 @@ html:has(.added-dialog[open], .cart-preview[open]) {
     width: 112px;
   }
 
+  /* On phones the art is a band across the top, with the text below it on violet. */
+  .hero-has-art .hero-image {
+    position: static;
+    order: -1;
+    width: calc(100% + 36px);
+    height: 170px;
+    margin: -22px -18px 0;
+    object-fit: cover;
+    mask-image: linear-gradient(to bottom, #000 55%, transparent 100%);
+  }
+
+  .hero-has-art::before {
+    display: none;
+  }
+
   /* The blurb is on the product page; here the price and actions stay in the first screen. */
   .hero-blurb {
     display: none;
@@ -3062,6 +3149,7 @@ html:has(.added-dialog[open], .cart-preview[open]) {
 
   .tile,
   .card-actions,
+  .card-actions > *,
   .card-media .cover,
   .card-save {
     transform: none !important;
