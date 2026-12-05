@@ -4,20 +4,28 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 )
 
 type Config struct {
 	Port             string // HTTP port to listen on
 	DatabaseURL      string // Postgres connection string
 	KeyEncryptionKey string // base64 32-byte key that encrypts digital key codes at rest
+	AppOrigin        string // browser origin allowed to send state-changing requests
+	CookieSecure     bool   // HTTPS-only session cookie
+	TrustProxy       bool   // take the client address from the proxy's X-Forwarded-For entry
 }
 
-// Load reads the environment. DATABASE_URL and KEY_ENCRYPTION_KEY are required; PORT defaults to 8081.
+// Load reads the environment. DATABASE_URL and KEY_ENCRYPTION_KEY are required. PORT defaults to 8081,
+// APP_ORIGIN to the Vite dev server, COOKIE_SECURE to false (set it to true in production).
 func Load() (Config, error) {
 	c := Config{
 		Port:             getenv("PORT", "8081"),
 		DatabaseURL:      os.Getenv("DATABASE_URL"),
 		KeyEncryptionKey: os.Getenv("KEY_ENCRYPTION_KEY"),
+		AppOrigin:        strings.TrimSuffix(getenv("APP_ORIGIN", "http://localhost:5173"), "/"),
+		CookieSecure:     os.Getenv("COOKIE_SECURE") == "true",
+		TrustProxy:       os.Getenv("TRUST_PROXY") == "true",
 	}
 	if c.DatabaseURL == "" {
 		return c, errors.New("DATABASE_URL is not set")

@@ -53,8 +53,10 @@ func run() error {
 	defer pool.Close()
 
 	srv := &http.Server{
-		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(pool).Routes(),
+		Addr: ":" + cfg.Port,
+		Handler: httpapi.New(pool, httpapi.Options{
+			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy,
+		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      15 * time.Second,

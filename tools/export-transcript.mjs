@@ -342,7 +342,7 @@ const SECRET_PATTERNS = [
   ['database URL with password', /postgres(ql)?:\/\/[^:\s/]+:(?!keyforge_dev_only@)[^@\s]+@/],
   ['encryption key value', /KEY_ENCRYPTION_KEY\s*=\s*['"]?[A-Za-z0-9+/=]{32,}/],
   ['generic secret assignment', /\b(api[_-]?key|secret|access[_-]?token|password)\b\s*[:=]\s*['"][A-Za-z0-9/+_-]{20,}['"]/i],
-  ['unredacted email', /[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b|anthropic\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
+  ['unredacted email', /[A-Za-z0-9._%+-]+@(?!example\.(com|org|test)\b|anthropic\.com\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/i],
 ]
 
 // Exact strings known to be fake (test fixtures), listed with reasons in tools/transcript-allowlist.txt.

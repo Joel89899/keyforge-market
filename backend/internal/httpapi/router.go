@@ -5,24 +5,55 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"mime"
 	"net/http"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"keyforge/internal/auth"
 	"keyforge/internal/catalog"
 	"keyforge/internal/home"
+	"keyforge/internal/ratelimit"
 )
+
+// Options holds settings that differ between development, tests and production.
+type Options struct {
+	// AppOrigin is the browser origin allowed to make state-changing requests,
+	// e.g. "https://keyforge.example" (no trailing slash).
+	AppOrigin string
+	// CookieSecure marks the session cookie HTTPS-only. True in production.
+	CookieSecure bool
+	// TrustProxy uses the last X-Forwarded-For entry as the client address. Set it only when a
+	// reverse proxy that appends that header sits in front of the server (as on Render).
+	TrustProxy bool
+}
 
 type Server struct {
 	db      *pgxpool.Pool
+	opts    Options
 	catalog *catalog.Store
 	home    *home.Service
+	auth    *auth.Service
+
+	// clock is the one source of time for sessions and rate limits; tests replace it.
+	clock func() time.Time
+
+	loginPerEmail *ratelimit.Limiter
+	loginPerIP    *ratelimit.Limiter
+	signupPerIP   *ratelimit.Limiter
 }
 
-func New(db *pgxpool.Pool) *Server {
+func New(db *pgxpool.Pool, opts Options) *Server {
 	cat := catalog.NewStore(db)
-	return &Server{db: db, catalog: cat, home: home.NewService(db, cat)}
+	s := &Server{db: db, opts: opts, catalog: cat, home: home.NewService(db, cat), auth: auth.NewService(db),
+		clock: time.Now}
+	now := func() time.Time { return s.clock() }
+	s.auth.Now = now
+	s.loginPerEmail = ratelimit.New(10, 15*time.Minute, now)
+	s.loginPerIP = ratelimit.New(20, 15*time.Minute, now)
+	s.signupPerIP = ratelimit.New(10, time.Hour, now)
+	return s
 }
 
 // Routes returns the API router. Go 1.22+ ServeMux supports method and path patterns,
@@ -39,10 +70,15 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/home", s.homeLayout)
 	mux.HandleFunc("GET /api/home/sections/{id}", s.homeSection)
 
+	mux.HandleFunc("POST /api/auth/signup", s.signUp)
+	mux.HandleFunc("POST /api/auth/login", s.logIn)
+	mux.HandleFunc("POST /api/auth/logout", s.logOut)
+	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.me))
+
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
 	})
-	return withMiddleware(mux)
+	return s.withMiddleware(mux)
 }
 
 // health reports whether the server is up and can reach the database.
@@ -83,7 +119,9 @@ func internalError(w http.ResponseWriter, r *http.Request, err error) {
 
 // ---------- middleware ----------
 
-func withMiddleware(next http.Handler) http.Handler {
+// withMiddleware adds panic recovery, security headers and, for state-changing methods,
+// cross-site request forgery protection (see checkUnsafeRequest).
+func (s *Server) withMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if v := recover(); v != nil {
@@ -96,6 +134,35 @@ func withMiddleware(next http.Handler) http.Handler {
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Cache-Control", "no-store") // handlers that are safe to cache override this
+		if !s.checkUnsafeRequest(w, r) {
+			return
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// checkUnsafeRequest guards POST, PUT, PATCH and DELETE against cross-site request forgery:
+//   - the Origin header must be the app's own origin (browsers always send it on these methods,
+//     and a page on another site cannot fake it);
+//   - a body, if present, must be JSON. HTML forms on other sites can only send form or plain-text
+//     bodies, and a cross-site JSON request needs a CORS preflight, which this API never approves.
+//
+// The SameSite=Lax session cookie is a third layer. GET requests never change state, so they are open.
+func (s *Server) checkUnsafeRequest(w http.ResponseWriter, r *http.Request) bool {
+	switch r.Method {
+	case http.MethodGet, http.MethodHead, http.MethodOptions:
+		return true
+	}
+	if r.Header.Get("Origin") != s.opts.AppOrigin || s.opts.AppOrigin == "" {
+		writeError(w, http.StatusForbidden, "forbidden_origin", "request must come from the app", nil)
+		return false
+	}
+	if r.ContentLength != 0 {
+		mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil || mt != "application/json" {
+			writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "send the body as application/json", nil)
+			return false
+		}
+	}
+	return true
 }

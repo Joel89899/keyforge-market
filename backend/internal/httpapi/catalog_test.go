@@ -21,6 +21,13 @@ import (
 // newTestAPI starts the real router against a fresh, seeded database.
 func newTestAPI(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	t.Helper()
+	srv, pool, _ := newTestServer(t)
+	return srv, pool
+}
+
+// newTestServer also returns the Server, for tests that control its clock.
+func newTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *Server) {
+	t.Helper()
 	pool, _ := testdb.New(t)
 	vault, err := keyvault.New(keyvault.GenerateKey())
 	if err != nil {
@@ -29,9 +36,10 @@ func newTestAPI(t *testing.T) (*httptest.Server, *pgxpool.Pool) {
 	if _, err := seed.Run(context.Background(), pool, vault, seed.Options{}); err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(New(pool).Routes())
+	api := New(pool, Options{AppOrigin: testOrigin})
+	srv := httptest.NewServer(api.Routes())
 	t.Cleanup(srv.Close)
-	return srv, pool
+	return srv, pool, api
 }
 
 // get fetches path, checks the status, and decodes the JSON body into out (if not nil).
@@ -216,6 +224,35 @@ func TestSearchHandlesTyposAndPartialNames(t *testing.T) {
 	}
 	if res := list(t, srv, "q=zzqxv"); res.Total != 0 {
 		t.Errorf("nonsense query returned %d results", res.Total)
+	}
+
+	// One valid word plus an unrelated word must not match on the valid word alone:
+	// showing Elden Ring for "elden xyz" would claim a match the user did not ask for.
+	// ("forza horizn" may still list Horizon Forbidden West second: "forza" and "forbidden" share
+	// trigrams and score 0.50, the same as the real typo "sekro" -> "sekiro". That is a related
+	// word, not an unrelated one; the typo table above checks Forza Horizon 5 ranks first.)
+	exact := map[string][]string{ // query -> the complete, exact list of expected titles
+		"elden xyz":     {},
+		"witcher pizza": {},
+		"cyberpunk qqq": {},
+		// Common abbreviation, matched through the product's search aliases.
+		"gta": {"Grand Theft Auto V"},
+	}
+	for _, q := range []string{"gta 5", "GTA V", "gtav"} {
+		res := list(t, srv, "q="+url.QueryEscape(q))
+		if len(res.Items) == 0 || res.Items[0].Title != "Grand Theft Auto V" {
+			t.Errorf("q=%q: Grand Theft Auto V not first: %+v", q, res.Items)
+		}
+	}
+	for q, want := range exact {
+		res := list(t, srv, "q="+url.QueryEscape(q))
+		var got []string
+		for _, p := range res.Items {
+			got = append(got, p.Title)
+		}
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Errorf("q=%q: got %q, want exactly %q", q, got, want)
+		}
 	}
 
 	var sug struct {

@@ -99,6 +99,11 @@ var products = []productRow{
 		"An open-world action RPG set in the 1800s wizarding world. Attend classes, learn spells and explore the castle and its surroundings."},
 }
 
+// searchAliases adds words a product can be found by (never shown to buyers), keyed by title.
+var searchAliases = map[string]string{
+	"Grand Theft Auto V": "gta gta 5 gtav gta5",
+}
+
 type sellerRow struct {
 	Slug, Name string
 	Rating     float64

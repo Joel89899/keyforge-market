@@ -50,7 +50,8 @@ func run(reset bool) error {
 	if err != nil {
 		return err
 	}
-	fmt.Printf("seeded: %d platforms, %d regions, %d products, %d sellers, %d offers (%d with a single key), %d keys, %d home sections\n",
-		s.Platforms, s.Regions, s.Products, s.Sellers, s.Offers, s.SingleKeyOffers, s.Keys, s.HomeSections)
+	fmt.Printf("seeded: %d platforms, %d regions, %d products, %d sellers, %d offers (%d with a single key), %d keys, %d home sections, %d users\n",
+		s.Platforms, s.Regions, s.Products, s.Sellers, s.Offers, s.SingleKeyOffers, s.Keys, s.HomeSections, s.Users)
+	fmt.Printf("demo account: %s / %s\n", seed.DemoEmail, seed.DemoPassword)
 	return nil
 }

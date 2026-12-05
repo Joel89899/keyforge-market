@@ -160,22 +160,23 @@ const summaryColumns = `slug, title, platform_slug, platform_name, region_slug, 
     cover_hue_a, cover_hue_b, release_date, list_price_cents, from_price, offers_in_stock`
 
 // Search rules (measured against the seeded titles; see docs/decisions.md):
-//   - a query word matches when it starts a title word (words of 1-2 characters, "re" -> "resident"),
-//     or, for longer words, appears in the title or has pg_trgm word_similarity >= 0.5
-//     ("witchr" -> "witcher" 0.71, "eldn" -> "elden" 0.60, "sekro" -> "sekiro" 0.50);
-//   - a product matches when at least half of the query words match. Very short typos such as
-//     "rng" score too low to trust (0.29), so "eldn rng" finds Elden Ring through "eldn" alone;
-//   - relevance = average per-word score over ALL words, so products matching every word rank
-//     first, plus a bonus when the whole query starts the title (0.5) or appears in it (0.25).
-const wordMatches = `CASE WHEN length(w) < 3 THEN search_text ~ ('(^| )' || w)
-             ELSE search_text LIKE '%' || w || '%' OR word_similarity(w, search_text) >= 0.5 END`
+//   - each query word gets a score: 1 when it starts a title word (required for words of 1-2
+//     characters, "re" -> "resident") or, for longer words, appears in the title; otherwise its
+//     pg_trgm word_similarity ("witchr" -> 0.71, "eldn" -> 0.60, "rng" -> 0.29, "xyz" -> 0);
+//   - a product matches when EVERY word scores at least 0.25 and at least one word scores 0.5.
+//     So "eldn rng" finds Elden Ring (0.60 and 0.29), but "elden xyz" finds nothing, because an
+//     unrelated word rules the match out instead of being ignored;
+//   - relevance = average word score, plus a bonus when the whole query starts the title (0.5)
+//     or appears in it (0.25).
+const wordScore = `CASE WHEN length(w) < 3 THEN (CASE WHEN search_text ~ ('(^| )' || w) THEN 1.0 ELSE 0.0 END)
+             WHEN search_text LIKE '%' || w || '%' THEN 1.0
+             ELSE word_similarity(w, search_text) END`
 
 const searchMatch = `(coalesce(cardinality($1::text[]), 0) = 0 OR (
-    SELECT count(*) FILTER (WHERE ` + wordMatches + `) * 2 >= count(*) FROM unnest($1::text[]) w))`
+    SELECT min(` + wordScore + `) >= 0.25 AND max(` + wordScore + `) >= 0.5 FROM unnest($1::text[]) w))`
 
 const searchScore = `CASE WHEN coalesce(cardinality($1::text[]), 0) = 0 THEN 0 ELSE
-    (SELECT avg(CASE WHEN search_text LIKE '%' || w || '%' THEN 1.0 ELSE word_similarity(w, search_text) END)
-     FROM unnest($1::text[]) w)
+    (SELECT avg(` + wordScore + `) FROM unnest($1::text[]) w)
     + CASE WHEN search_text LIKE $2 || '%' THEN 0.5 WHEN search_text LIKE '%' || $2 || '%' THEN 0.25 ELSE 0 END
 END`
 

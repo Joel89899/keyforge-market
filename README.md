@@ -29,6 +29,12 @@ cd backend && TEST_DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1
 
 Health check: `curl localhost:8081/api/health`
 
+## Demo account
+
+Sign in with **demo@example.com** / **keyforge-demo-2027** to try checkout without creating an account.
+It is an ordinary account with fake details and no special rights; anyone can use it, so do not
+store anything private there. You can also sign up with any address (no email is ever sent).
+
 ## API (so far)
 
 | Method | Path | Purpose |
@@ -39,8 +45,17 @@ Health check: `curl localhost:8081/api/health`
 | GET | `/api/catalog/filters` | Platforms, regions, price range and sorts for the store page |
 | GET | `/api/home` | Homepage layout: enabled sections in order |
 | GET | `/api/home/sections/{id}` | One section's content |
+| POST | `/api/auth/signup` | `{email, password, display_name}`; creates the account and signs in (201) |
+| POST | `/api/auth/login` | `{email, password}`; sets the `kf_session` cookie |
+| POST | `/api/auth/logout` | Ends the session (204) |
+| GET | `/api/auth/me` | The signed-in user, or 401 |
 
-Errors use `{"error": {"code", "message", "fields"}}`. Design decisions are in [docs/decisions.md](docs/decisions.md).
+POST requests must send `Origin` equal to `APP_ORIGIN` and a JSON body (cross-site request protection).
+
+Errors use `{"error": {"code", "message", "fields"}}`.
+
+Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `APP_ORIGIN`
+(`http://localhost:5173`), `COOKIE_SECURE` (`true` in production), `TRUST_PROXY` (`true` behind Render's proxy). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## AI conversation record
 

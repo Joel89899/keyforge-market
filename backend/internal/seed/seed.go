@@ -15,7 +15,16 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"keyforge/internal/auth"
 	"keyforge/internal/keyvault"
+)
+
+// Demo account published in the README so reviewers can test checkout without signing up.
+// These are deliberately public, fake credentials for a demo with no real money or keys.
+const (
+	DemoEmail       = "demo@example.com"
+	DemoPassword    = "keyforge-demo-2027"
+	DemoDisplayName = "Demo Buyer"
 )
 
 // ErrAlreadySeeded is returned when the catalog already has products and Reset was not requested.
@@ -28,7 +37,7 @@ type Options struct {
 
 // Summary holds row counts read back from the database after seeding.
 type Summary struct {
-	Platforms, Regions, Products, Sellers, Offers, Keys, SingleKeyOffers, HomeSections int
+	Platforms, Regions, Products, Sellers, Offers, Keys, SingleKeyOffers, HomeSections, Users int
 }
 
 // Offer layout is generated from a fixed seed so every run produces the same offers and prices.
@@ -81,10 +90,11 @@ func Run(ctx context.Context, pool *pgxpool.Pool, vault *keyvault.Vault, opts Op
 		hueA, hueB := coverHues(p.Title)
 		var productID int64
 		err := tx.QueryRow(ctx, `INSERT INTO products (slug, title, platform_id, region_id, developer, description,
-				release_date, list_price_cents, cover_hue_a, cover_hue_b, seeded_sales_count)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
+				release_date, list_price_cents, cover_hue_a, cover_hue_b, seeded_sales_count, aliases)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
 			ProductSlug(p.Title, p.Platform, p.Region), p.Title, platformIDs[p.Platform], regionIDs[p.Region],
-			p.Developer, p.Description, p.Released, p.ListPrice, hueA, hueB, p.SalesCount).Scan(&productID)
+			p.Developer, p.Description, p.Released, p.ListPrice, hueA, hueB, p.SalesCount,
+			searchAliases[p.Title]).Scan(&productID)
 		if err != nil {
 			return Summary{}, fmt.Errorf("product %s: %w", p.Title, err)
 		}
@@ -98,6 +108,17 @@ func Run(ctx context.Context, pool *pgxpool.Pool, vault *keyvault.Vault, opts Op
 			VALUES ($1, $2, $3, $4, $5::jsonb)`, s.ID, s.Kind, s.Title, s.Position, s.Config); err != nil {
 			return Summary{}, fmt.Errorf("home section %s: %w", s.ID, err)
 		}
+	}
+
+	// An ordinary account for reviewers (documented in the README). Fake address, no special rights:
+	// the schema has no roles, so it can do exactly what any signed-up user can.
+	demoHash, err := auth.HashPassword(DemoPassword)
+	if err != nil {
+		return Summary{}, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO users (email, password_hash, display_name) VALUES ($1, $2, $3)`,
+		DemoEmail, demoHash, DemoDisplayName); err != nil {
+		return Summary{}, fmt.Errorf("demo user: %w", err)
 	}
 
 	if err := tx.Commit(ctx); err != nil {
@@ -186,8 +207,8 @@ func Count(ctx context.Context, pool *pgxpool.Pool) (Summary, error) {
 		(SELECT count(*) FROM platforms), (SELECT count(*) FROM regions), (SELECT count(*) FROM products),
 		(SELECT count(*) FROM sellers), (SELECT count(*) FROM offers), (SELECT count(*) FROM digital_keys),
 		(SELECT count(*) FROM (SELECT offer_id FROM digital_keys GROUP BY offer_id HAVING count(*) = 1) one),
-		(SELECT count(*) FROM home_sections)`).Scan(
-		&s.Platforms, &s.Regions, &s.Products, &s.Sellers, &s.Offers, &s.Keys, &s.SingleKeyOffers, &s.HomeSections)
+		(SELECT count(*) FROM home_sections), (SELECT count(*) FROM users)`).Scan(
+		&s.Platforms, &s.Regions, &s.Products, &s.Sellers, &s.Offers, &s.Keys, &s.SingleKeyOffers, &s.HomeSections, &s.Users)
 	return s, err
 }
 
