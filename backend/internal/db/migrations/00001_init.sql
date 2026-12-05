@@ -32,7 +32,7 @@ CREATE TABLE products (
     -- Two hues (0-359) the frontend uses to draw an original CSS cover; no image assets needed.
     cover_hue_a        smallint NOT NULL CHECK (cover_hue_a BETWEEN 0 AND 359),
     cover_hue_b        smallint NOT NULL CHECK (cover_hue_b BETWEEN 0 AND 359),
-    -- Historic sales used by "Best sellers" until real orders exist.
+    -- Units sold in the 30 days before the demo started; "Best sellers" adds real paid orders on top.
     seeded_sales_count integer NOT NULL DEFAULT 0 CHECK (seeded_sales_count >= 0),
     created_at         timestamptz NOT NULL DEFAULT now(),
     UNIQUE (title, platform_id, region_id)

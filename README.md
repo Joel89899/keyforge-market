@@ -6,7 +6,7 @@ Stack: React + TypeScript (Vite) frontend, Go REST API, PostgreSQL.
 
 > Work in progress. Architecture, decisions and deployment notes are added stage by stage.
 
-Catalog data: game titles, developers and release dates are real; list prices are approximate and for demonstration only; sellers and key codes are fictional. No game artwork is used.
+**Demo data.** Game titles and developers are real. Release dates were entered from memory and not checked against a source. List prices are approximate. Region assignments, sales figures, sellers, offers, prices and key codes are invented. No game artwork is used; covers are generated with CSS.
 
 ## Run locally
 
@@ -28,6 +28,19 @@ cd backend && TEST_DATABASE_URL='postgres://keyforge:keyforge_dev_only@127.0.0.1
 ```
 
 Health check: `curl localhost:8081/api/health`
+
+## API (so far)
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/products` | Store listing. `q`, `platform` (repeatable), `region` (repeatable), `price_min`/`price_max` (cents), `in_stock=true`, `sort` (`relevance`, `popular`, `price_asc`, `price_desc`, `discount`, `newest`), `page`, `page_size` (max 48) |
+| GET | `/api/products/{slug}` | Product details, offers (cheapest in-stock first), other editions |
+| GET | `/api/search/suggest?q=` | Up to 6 matches for the header search |
+| GET | `/api/catalog/filters` | Platforms, regions, price range and sorts for the store page |
+| GET | `/api/home` | Homepage layout: enabled sections in order |
+| GET | `/api/home/sections/{id}` | One section's content |
+
+Errors use `{"error": {"code", "message", "fields"}}`. Design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## AI conversation record
 
