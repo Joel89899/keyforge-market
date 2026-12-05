@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"keyforge/internal/config"
+	"keyforge/internal/db"
 	"keyforge/internal/httpapi"
+	"keyforge/internal/keyvault"
 )
 
 func main() {
@@ -30,8 +32,19 @@ func run() error {
 		return err
 	}
 
+	// Fail at startup, not at the first key reveal, if the encryption key is malformed.
+	if _, err := keyvault.New(cfg.KeyEncryptionKey); err != nil {
+		return err
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// Free hosting tiers have no separate release step, so the server applies pending migrations
+	// itself. goose takes a Postgres advisory lock, so two instances cannot migrate at once.
+	if err := db.Migrate(ctx, cfg.DatabaseURL); err != nil {
+		return err
+	}
 
 	pool, err := pgxpool.New(ctx, cfg.DatabaseURL)
 	if err != nil {
