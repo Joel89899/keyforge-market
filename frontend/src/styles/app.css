@@ -2478,7 +2478,7 @@ code {
 /* A compact centred panel over a darkened page. Enters in 200 ms, leaves in 120 ms;
    allow-discrete keeps it and its backdrop on screen while they fade after close(). */
 .added-dialog {
-  width: min(380px, calc(100vw - 32px));
+  width: min(460px, calc(100vw - 32px));
   padding: 0;
   color: var(--text);
   background: var(--panel);
@@ -2535,6 +2535,7 @@ html:has(.added-dialog[open], .cart-preview[open]) {
 }
 
 .added-box {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -2574,10 +2575,21 @@ html:has(.added-dialog[open], .cart-preview[open]) {
 
 .added-actions {
   display: flex;
-  flex-direction: column;
   gap: 10px;
   width: 100%;
   margin-top: 22px;
+}
+
+/* Side by side, in DOM order (Continue shopping first); stacked when the panel is narrow. */
+.added-actions .button {
+  flex: 1 1 0;
+  white-space: nowrap;
+}
+
+@container (max-width: 380px) {
+  .added-actions {
+    flex-direction: column;
+  }
 }
 
 /* ---------- header cart preview ---------- */
@@ -2592,6 +2604,8 @@ html:has(.added-dialog[open], .cart-preview[open]) {
   max-width: none;
   max-height: calc(100dvh - var(--anchor-top, 72px) - 16px);
   padding: 0;
+  /* The panel itself does not scroll: its header and footer stay put and the list scrolls
+     (auto only as a last resort on a very short screen). */
   overflow-y: auto;
   overscroll-behavior: contain;
   color: var(--text);
@@ -2624,7 +2638,16 @@ html:has(.added-dialog[open], .cart-preview[open]) {
 }
 
 .preview-box {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--anchor-top, 72px) - 18px);
   padding: 14px 18px 18px;
+}
+
+.preview-head,
+.preview-foot,
+.preview-box > .preview-error {
+  flex: none;
 }
 
 .preview-head {
@@ -2667,9 +2690,19 @@ html:has(.added-dialog[open], .cart-preview[open]) {
 }
 
 .preview-lines {
-  margin: 0;
-  padding: 0;
+  /* Positioned, so absolutely placed descendants (the hidden "Quantity" labels) are clipped by
+     the list instead of stretching the panel. */
+  position: relative;
+  flex: 0 1 auto;
+  /* Room for at least one line, so a short screen still shows the list. */
+  min-height: 92px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: 0 -18px 0 0;
+  padding: 0 18px 0 0;
   list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
 }
 
 .preview-line {

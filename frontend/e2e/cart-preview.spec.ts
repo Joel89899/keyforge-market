@@ -141,3 +141,61 @@ test('the preview sits under the Cart control and fits the screen', async ({ pag
   // No sideways overflow (negative under the scroll lock, where the scrollbar gutter stays reserved).
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
 })
+
+test('with many lines only the list scrolls; the heading, total and actions stay in view', async ({ page }) => {
+  // Eight lines, straight into browser storage (offer ids and quantities, as the cart keeps them).
+  const list = await (await page.request.get('/api/products?page_size=8')).json()
+  const lines: { offerId: number; quantity: number }[] = []
+  for (const item of list.items as { slug: string }[]) {
+    const product = await (await page.request.get(`/api/products/${item.slug}`)).json()
+    const offer = (product.offers as { id: number; in_stock: boolean }[]).find((o) => o.in_stock)
+    if (offer) lines.push({ offerId: offer.id, quantity: 1 })
+  }
+  expect(lines.length).toBeGreaterThanOrEqual(6)
+  await page.goto('/')
+  await page.evaluate((l) => localStorage.setItem('kf-cart-v1', JSON.stringify(l)), lines)
+  await page.reload()
+
+  await cartButton(page).click()
+  await expect(preview(page).getByRole('listitem')).toHaveCount(lines.length)
+  const checkout = preview(page).getByRole('link', { name: 'Checkout now' })
+  await expect(checkout).toBeVisible()
+  const settled = () => page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'))
+  await settled() // entrance finished
+
+  const measure = () => page.evaluate(() => {
+    const panel = document.querySelector('.cart-preview')!
+    const list = panel.querySelector('.preview-lines')!
+    const r = (sel: string) => panel.querySelector(sel)!.getBoundingClientRect()
+    return {
+      listScrolls: list.scrollHeight > list.clientHeight + 1,
+      panelScrolls: panel.scrollHeight > panel.clientHeight + 1,
+      panelTop: panel.getBoundingClientRect().top,
+      panelBottom: panel.getBoundingClientRect().bottom,
+      headTop: r('.preview-head').top,
+      totalTop: r('.preview-total').top,
+      actionsBottom: r('.preview-actions').bottom,
+      viewport: innerHeight,
+    }
+  })
+  const fits = (m: Awaited<ReturnType<typeof measure>>) => {
+    expect(m.listScrolls).toBe(true)
+    expect(m.panelScrolls).toBe(false)
+    expect(m.headTop).toBeGreaterThanOrEqual(m.panelTop)
+    expect(m.actionsBottom).toBeLessThanOrEqual(m.panelBottom)
+    expect(m.panelBottom).toBeLessThanOrEqual(m.viewport)
+  }
+  const before = await measure()
+  fits(before)
+
+  // Scroll the list to its end: the heading, total and actions do not move.
+  await page.evaluate(() => { const l = document.querySelector('.preview-lines')!; l.scrollTop = l.scrollHeight })
+  await expect(preview(page).getByRole('listitem').last()).toBeInViewport()
+  await settled()
+  const after = await measure()
+  fits(after)
+  expect(after.headTop).toBeCloseTo(before.headTop, 0)
+  expect(after.totalTop).toBeCloseTo(before.totalTop, 0)
+  expect(after.actionsBottom).toBeCloseTo(before.actionsBottom, 0)
+  await expect(checkout).toBeInViewport()
+})

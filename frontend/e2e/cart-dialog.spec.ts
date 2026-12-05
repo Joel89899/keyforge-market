@@ -98,3 +98,20 @@ test('a click on the backdrop closes the dialog, and View cart opens the cart', 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe('hidden')
 })
+
+test('the two choices sit side by side on wide screens and stack on narrow ones, order kept', async ({ page }) => {
+  await page.goto(`/product/${SLUG}`)
+  await page.getByRole('button', { name: 'Add lowest price to cart' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Added to cart' })
+  await expect(dialog).toBeVisible()
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running')) // entrance finished
+  const cont = (await dialog.getByRole('button', { name: 'Continue shopping' }).boundingBox())!
+  const view = (await dialog.getByRole('link', { name: 'View cart' }).boundingBox())!
+  if (page.viewportSize()!.width >= 600) {
+    expect(Math.abs(cont.y - view.y)).toBeLessThanOrEqual(1)
+    expect(cont.x + cont.width).toBeLessThanOrEqual(view.x)
+  } else {
+    expect(cont.y + cont.height).toBeLessThanOrEqual(view.y)
+    expect(Math.abs(cont.x - view.x)).toBeLessThanOrEqual(1)
+  }
+})

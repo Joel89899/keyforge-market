@@ -151,6 +151,8 @@ function PreviewBody({ onClose }: { onClose: () => void }) {
                 onRemove={() => { update(removeLine(lines, l.offer_id)); title.current?.focus() }} />
             ))}
           </ul>
+          {/* The total and actions stay in view; only the list above them scrolls. */}
+          <div className="preview-foot">
           <p className="preview-total"><span>Total</span> <span>{formatEUR(quote.total_cents)}</span></p>
           {!quote.purchasable && <p className="preview-note">Some items need a change before you can buy them. They are not counted in the total.</p>}
           <div className="preview-actions">
@@ -160,6 +162,7 @@ function PreviewBody({ onClose }: { onClose: () => void }) {
             ) : (
               <span className="button button-secondary button-disabled" aria-disabled="true">Checkout now</span>
             )}
+          </div>
           </div>
         </>
       )}
