@@ -14,6 +14,7 @@ import (
 
 	"keyforge/internal/catalog"
 	"keyforge/internal/keyvault"
+	"keyforge/internal/payment"
 	"keyforge/internal/seed"
 	"keyforge/internal/testdb"
 )
@@ -36,7 +37,7 @@ func newTestServer(t *testing.T) (*httptest.Server, *pgxpool.Pool, *Server) {
 	if _, err := seed.Run(context.Background(), pool, vault, seed.Options{}); err != nil {
 		t.Fatal(err)
 	}
-	api := New(pool, Options{AppOrigin: testOrigin})
+	api := New(pool, Options{AppOrigin: testOrigin, Vault: vault, Payment: payment.Simulated{}})
 	srv := httptest.NewServer(api.Routes())
 	t.Cleanup(srv.Close)
 	return srv, pool, api

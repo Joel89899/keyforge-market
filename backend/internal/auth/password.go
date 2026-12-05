@@ -26,12 +26,17 @@ var errBadHash = errors.New("auth: malformed password hash")
 // hashSlots caps concurrent argon2id runs. Each uses argonMemoryKiB (19 MiB), so four at once stay
 // near 76 MiB even if many sign-ins arrive together from different addresses (the per-address rate
 // limits cannot stop that). Further requests wait for a slot instead of exhausting memory.
-var hashSlots = make(chan struct{}, 4)
+const maxConcurrentHashes = 4
+
+var hashSlots = make(chan struct{}, maxConcurrentHashes)
+
+// argon2IDKey is the real hash function; tests swap it to observe concurrency without the cost.
+var argon2IDKey = argon2.IDKey
 
 func idKey(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte {
 	hashSlots <- struct{}{}
 	defer func() { <-hashSlots }()
-	return argon2.IDKey(password, salt, time, memory, threads, keyLen)
+	return argon2IDKey(password, salt, time, memory, threads, keyLen)
 }
 
 // HashPassword returns a PHC-format argon2id hash: $argon2id$v=19$m=...,t=...,p=...$salt$hash

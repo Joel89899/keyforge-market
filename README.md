@@ -49,6 +49,14 @@ store anything private there. You can also sign up with any address (no email is
 | POST | `/api/auth/login` | `{email, password}`; sets the `kf_session` cookie |
 | POST | `/api/auth/logout` | Ends the session (204) |
 | GET | `/api/auth/me` | The signed-in user, or 401 |
+| POST | `/api/cart/quote` | `{items: [{offer_id, quantity}]}`; prices and stock per line from the server (no sign-in needed) |
+| POST | `/api/orders` | Checkout. Header `Idempotency-Key`; body `{items, card: {number, exp_month, exp_year, cvc}}`. 201 paid, 200 replay, 402 declined, 409 out of stock, 422 key reused for another cart |
+| GET | `/api/orders` | The signed-in buyer's orders, newest first (key ids, never codes) |
+| GET | `/api/orders/{id}` | One of the buyer's orders |
+| POST | `/api/orders/{id}/keys/{keyId}/reveal` | The key code, only for the buyer of a paid order; records the first reveal |
+
+**Test cards (simulated payment, no real money):** `4242 4242 4242 4242` is approved,
+`4000 0000 0000 0002` is declined. Any future expiry date and any 3-digit CVC. Other numbers are refused.
 
 POST requests must send `Origin` equal to `APP_ORIGIN` and a JSON body (cross-site request protection).
 

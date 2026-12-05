@@ -43,15 +43,37 @@ instances cannot migrate at once.
 
 ## 8. Single-transaction simulated checkout (approved)
 
-The simulated payment answers instantly, so keys are locked (`FOR UPDATE SKIP LOCKED`), paid for
-and marked sold in one transaction. No reservations or expiry jobs are needed.
-The order row is inserted first, so a concurrent request with the same idempotency key waits on
-the unique index and then returns the existing order. Cart lines are processed in `offer_id`
-order and keys in `id` order, so overlapping carts lock rows in the same order (no deadlocks).
-A declined payment commits the order as `failed` with its payment record and touches no keys;
-retrying needs a new idempotency key. Out of stock rolls everything back.
-Cost: locks are held during the payment call. A real provider (network latency, 3-D Secure)
-would need reserve-with-expiry instead; the `PaymentProvider` interface is where that changes.
+The simulated payment answers instantly, so one transaction does everything, in this order:
+
+1. **Claim the idempotency key**: insert the order row as `pending` with
+   `ON CONFLICT (user_id, idempotency_key) DO NOTHING`. A concurrent request with the same key
+   waits on the unique index; when the first commits, the second gets no row back and returns the
+   existing order (200, `Idempotent-Replayed: true`). If the first rolls back (out of stock), the
+   second proceeds normally. `pending` is never visible outside the transaction.
+2. **Lock keys**: lines in `offer_id` order, keys in `id` order, `FOR UPDATE SKIP LOCKED`. A key
+   another checkout holds is skipped, never shared. Too few keys for any line: roll back
+   everything (409 `out_of_stock` naming the offer; nothing recorded, nothing charged).
+3. **Price** every line from `offers` inside the transaction and record the order lines.
+4. **Charge** through the `PaymentProvider` interface.
+5. **Approved**: keys become `sold` and linked to their order line (`UPDATE ... AND status =
+   'available'`, row count checked), order `paid`, payment recorded. **Declined**: order `failed`,
+   payment recorded with the reason, keys untouched. Commit.
+
+A retry must send the same cart as the original request: `orders.request_hash` (SHA-256 of offer
+ids and quantities) is compared, and a different cart under a used key gets 422. A declined order
+stays declined under its key; the client retries with a new Idempotency-Key.
+
+Measured before the fix (tests written first, naive code): without row locks, eight buyers racing
+for one key were all "sold" it; with check-then-insert idempotency, concurrent duplicates
+produced 500s and a false out-of-stock. Both tests pass 20/20 runs with the design above.
+
+Costs: locks are held during the payment call (fine for an instant simulation; a real provider
+would need reserve-with-expiry, and the `PaymentProvider` interface is where that changes).
+With `SKIP LOCKED`, a buyer can be told "out of stock" while another buyer holds the last key and
+is then declined; the key returns to stock and a retry succeeds. Row ordering is belt and braces:
+`SKIP LOCKED` never waits on a key, so the opposite-order checkout test would pass without it.
+
+Inventory is finite on purpose (no automatic top-up), so sold-out behaviour stays real.
 
 ## 9. Browser-only cart (approved)
 
@@ -119,7 +141,8 @@ without a server-side list, which would make them sessions with extra steps.
 argon2id with OWASP's minimum settings (19 MiB, 2 passes, 1 lane); parameters are stored in each
 hash so they can be raised later. Unknown emails are checked against a dummy hash, so response
 time does not reveal which emails have accounts, and wrong-password and unknown-email answers are
-identical. At most four hashes run at once (about 76 MiB), so a burst of sign-ins from many
+identical. At most four hashes run at once (about 76 MiB; a test with a stand-in hash function
+shows the peak is exactly four with sixteen concurrent calls, and sixteen without the cap), so a burst of sign-ins from many
 addresses cannot exhaust a small instance's memory; the length cap bounds the work per request.
 Trade-off kept from the plan: sign-up says when an email is already registered (409), which is
 friendlier but reveals that an account exists; the sign-up rate limit slows enumeration.

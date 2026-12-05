@@ -17,6 +17,7 @@ import (
 	"keyforge/internal/db"
 	"keyforge/internal/httpapi"
 	"keyforge/internal/keyvault"
+	"keyforge/internal/payment"
 )
 
 func main() {
@@ -33,7 +34,8 @@ func run() error {
 	}
 
 	// Fail at startup, not at the first key reveal, if the encryption key is malformed.
-	if _, err := keyvault.New(cfg.KeyEncryptionKey); err != nil {
+	vault, err := keyvault.New(cfg.KeyEncryptionKey)
+	if err != nil {
 		return err
 	}
 
@@ -56,6 +58,7 @@ func run() error {
 		Addr: ":" + cfg.Port,
 		Handler: httpapi.New(pool, httpapi.Options{
 			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy,
+			Vault: vault, Payment: payment.Simulated{},
 		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,

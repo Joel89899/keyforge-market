@@ -14,6 +14,9 @@ import (
 	"keyforge/internal/auth"
 	"keyforge/internal/catalog"
 	"keyforge/internal/home"
+	"keyforge/internal/keyvault"
+	"keyforge/internal/orders"
+	"keyforge/internal/payment"
 	"keyforge/internal/ratelimit"
 )
 
@@ -27,6 +30,9 @@ type Options struct {
 	// TrustProxy uses the last X-Forwarded-For entry as the client address. Set it only when a
 	// reverse proxy that appends that header sits in front of the server (as on Render).
 	TrustProxy bool
+	// Vault decrypts purchased key codes; Payment charges buyers. Both are required.
+	Vault   *keyvault.Vault
+	Payment payment.Provider
 }
 
 type Server struct {
@@ -35,6 +41,7 @@ type Server struct {
 	catalog *catalog.Store
 	home    *home.Service
 	auth    *auth.Service
+	orders  *orders.Service
 
 	// clock is the one source of time for sessions and rate limits; tests replace it.
 	clock func() time.Time
@@ -50,6 +57,8 @@ func New(db *pgxpool.Pool, opts Options) *Server {
 		clock: time.Now}
 	now := func() time.Time { return s.clock() }
 	s.auth.Now = now
+	s.orders = orders.NewService(db, opts.Vault, opts.Payment)
+	s.orders.Now = now
 	s.loginPerEmail = ratelimit.New(10, 15*time.Minute, now)
 	s.loginPerIP = ratelimit.New(20, 15*time.Minute, now)
 	s.signupPerIP = ratelimit.New(10, time.Hour, now)
@@ -74,6 +83,12 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.logIn)
 	mux.HandleFunc("POST /api/auth/logout", s.logOut)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.me))
+
+	mux.HandleFunc("POST /api/cart/quote", s.cartQuote)
+	mux.HandleFunc("POST /api/orders", s.requireUser(s.placeOrder))
+	mux.HandleFunc("GET /api/orders", s.requireUser(s.listOrders))
+	mux.HandleFunc("GET /api/orders/{id}", s.requireUser(s.getOrder))
+	mux.HandleFunc("POST /api/orders/{id}/keys/{keyId}/reveal", s.requireUser(s.revealKey))
 
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint", nil)
