@@ -1,0 +1,3 @@
+# Claude Code session IDs that belong to this assignment, one per line.
+# tools/export-transcript.mjs exports only these. Add a new ID only after confirming the session is part of the assignment.
+947d9a80-e472-4b93-bf37-f1978bf2cbda  # 2026-12-05: planning, Stage 0 onwards

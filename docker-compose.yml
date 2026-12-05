@@ -1,0 +1,20 @@
+# Local development and test database only. Production uses a managed Postgres (see README).
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: keyforge
+      POSTGRES_PASSWORD: keyforge_dev_only
+      POSTGRES_DB: keyforge
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - keyforge-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keyforge -d keyforge"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  keyforge-db:

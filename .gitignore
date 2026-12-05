@@ -1,0 +1,19 @@
+# secrets and local config
+.env
+.env.*
+!.env.example
+tools/transcript-private.txt
+
+# build output and dependencies
+node_modules/
+frontend/dist/
+backend/bin/
+*.log
+
+# editors
+.vscode/
+.idea/
+.DS_Store
+
+# assignment brief (Eneba document, not ours to publish)
+*.pdf

@@ -1,0 +1,4 @@
+# Exact strings the transcript secret scan may ignore, because they are known fakes.
+# Format: <literal string>  # reason
+# Keep this list short; every entry must be a value that never was a real credential.
+postgres://u:realpass@host/db  # planted on purpose on 2026-12-05 to prove the secret scan blocks database URLs
