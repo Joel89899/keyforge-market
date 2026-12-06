@@ -60,7 +60,7 @@ func (s *Server) verifyGoogle(w http.ResponseWriter, r *http.Request) (firebasea
 	if !decodeJSON(w, r, &req) {
 		return firebaseauth.Identity{}, false
 	}
-	if !s.allow(w, s.loginPerIP, clientIP(r, s.opts.ProxyHops)) {
+	if !s.allow(w, s.loginPerIP, s.clientIP(r)) {
 		return firebaseauth.Identity{}, false
 	}
 	if req.IDToken == "" {

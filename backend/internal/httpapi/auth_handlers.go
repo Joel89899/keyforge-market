@@ -7,10 +7,8 @@ import (
 	"fmt"
 	"io"
 	"math"
-	"net"
 	"net/http"
 	"net/mail"
-	"net/netip"
 	"strconv"
 	"strings"
 	"time"
@@ -65,7 +63,7 @@ func (s *Server) signUp(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &req) {
 		return
 	}
-	if !s.allow(w, s.signupPerIP, clientIP(r, s.opts.ProxyHops)) {
+	if !s.allow(w, s.signupPerIP, s.clientIP(r)) {
 		return
 	}
 	if errs := validateSignUp(&req); len(errs) > 0 {
@@ -145,7 +143,7 @@ func (s *Server) logIn(w http.ResponseWriter, r *http.Request) {
 	}
 	// Both limits are checked before the password, so the right password does not get through
 	// once an account is under a guessing attack.
-	if !s.allow(w, s.loginPerIP, clientIP(r, s.opts.ProxyHops)) ||
+	if !s.allow(w, s.loginPerIP, s.clientIP(r)) ||
 		!s.allow(w, s.loginPerEmail, auth.NormalizeEmail(req.Email)) {
 		return
 	}
@@ -224,30 +222,4 @@ func (s *Server) allow(w http.ResponseWriter, l *ratelimit.Limiter, key string) 
 		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many attempts, try again later", nil)
 	}
 	return ok
-}
-
-// clientIP returns the caller's address for rate limits. proxyHops is how many trusted proxies
-// append to X-Forwarded-For in front of the server (0: none, use the connection address). Each
-// proxy appends the address it received the request from, so the visitor is the entry proxyHops
-// places from the right: on Render that is 2 (Cloudflare appends the visitor, then Render's proxy
-// appends the Cloudflare edge). Entries further left came from the client and can be forged, so
-// they are never read. If the chain is shorter than expected or that entry is not an address, the
-// request did not pass the proxies as configured and the connection address is used instead.
-func clientIP(r *http.Request, proxyHops int) string {
-	if proxyHops > 0 {
-		var entries []string
-		for _, line := range r.Header.Values("X-Forwarded-For") {
-			entries = append(entries, strings.Split(line, ",")...)
-		}
-		if len(entries) >= proxyHops {
-			if ip, err := netip.ParseAddr(strings.TrimSpace(entries[len(entries)-proxyHops])); err == nil {
-				return ip.Unmap().String()
-			}
-		}
-	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
 }

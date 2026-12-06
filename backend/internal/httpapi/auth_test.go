@@ -380,18 +380,23 @@ func TestSeededDemoAccountSignsIn(t *testing.T) {
 	}
 }
 
-// Seam: POST /api/auth/signup behind Render (Cloudflare, then Render's proxy, both appending to
-// X-Forwarded-For). This is the README's live check run locally: one visitor who changes the
-// made-up first entry on every attempt, arriving through different Cloudflare edges, still gets
-// one budget; another visitor behind the same edges is not blocked by them.
-func TestSignupLimitBehindRenderIgnoresSpoofedEntriesAndRotatingEdges(t *testing.T) {
+// Seam: POST /api/auth/signup behind Render, where Cloudflare puts the visitor's address in
+// CF-Connecting-IP. This is the README's live check run locally: one visitor who sends a new
+// made-up X-Forwarded-For on every attempt, over changing proxy connections, still has one budget;
+// another visitor is not blocked by it; requests without the header share the strict budget of the
+// connection address.
+func TestSignupLimitBehindCloudflareIgnoresForwardedForAndProxyConnections(t *testing.T) {
 	srv, _, api := newTestServer(t)
-	api.opts.ProxyHops = 2
+	api.opts.ClientAddress = ClientAddressSource{Header: "CF-Connecting-IP"}
 	const visitor, other = "198.51.100.23", "198.51.100.99"
 	attempt := func(i int, client string) response {
 		return do(t, srv, "POST", "/api/auth/signup", `{"email":"x","password":"x","display_name":"x"}`, nil,
 			func(r *http.Request) {
+				r.RemoteAddr = "10.21.157." + strconv.Itoa(i%4) + ":4100" + strconv.Itoa(i%10)
 				r.Header.Set("X-Forwarded-For", "10.0.0."+strconv.Itoa(i)+", "+client+", 203.0.113."+strconv.Itoa(i%3))
+				if client != "" {
+					r.Header.Set("CF-Connecting-IP", client)
+				}
 			})
 	}
 	for i := 1; i <= 10; i++ {
@@ -400,9 +405,18 @@ func TestSignupLimitBehindRenderIgnoresSpoofedEntriesAndRotatingEdges(t *testing
 		}
 	}
 	if r := attempt(11, visitor); r.Status != http.StatusTooManyRequests {
-		t.Fatalf("11th attempt with a new made-up entry: status %d, want 429", r.Status)
+		t.Fatalf("11th attempt with a new made-up X-Forwarded-For: status %d, want 429", r.Status)
 	}
 	if r := attempt(12, other); r.Status != http.StatusBadRequest {
 		t.Fatalf("another visitor: status %d, want 400 (own budget)", r.Status)
+	}
+	// Without the header the connection address is the key: one proxy address, one shared budget.
+	for i := 1; i <= 10; i++ {
+		if r := attempt(4*i, ""); r.Status != http.StatusBadRequest {
+			t.Fatalf("headerless attempt %d: status %d, want 400", i, r.Status)
+		}
+	}
+	if r := attempt(44, ""); r.Status != http.StatusTooManyRequests {
+		t.Fatalf("11th headerless attempt from one connection address: status %d, want 429", r.Status)
 	}
 }

@@ -17,6 +17,7 @@ type Config struct {
 	KeyEncryptionKey string    // base64 32-byte key that encrypts digital key codes at rest
 	AppOrigin        string    // browser origin allowed to send state-changing requests
 	CookieSecure     bool      // HTTPS-only session cookie
+	ClientIPHeader   string    // "CF-Connecting-IP": take the client address from it (Render); empty: off
 	ProxyHops        int       // trusted proxies appending X-Forwarded-For (0: ignore the header)
 	StaticDir        string    // built frontend to serve outside /api (empty: API only, as in development)
 	Firebase         *Firebase // Google sign-in through Firebase Authentication; nil: off
@@ -63,9 +64,12 @@ func loadFirebase() (*Firebase, error) {
 // is optional (Neon's direct string, used for migrations and the seed). PORT defaults to 8081,
 // APP_ORIGIN to the Vite dev server, COOKIE_SECURE to false (set it to true in production). HOST is
 // empty (all interfaces) unless set; the e2e server sets 127.0.0.1. STATIC_DIR is the built
-// frontend to serve (the container image sets it); empty serves the API only. TRUST_PROXY=true
-// reads the client address from X-Forwarded-For, TRUSTED_PROXY_HOPS (default 1) entries from the
-// right; set it only behind proxies that append that header.
+// frontend to serve (the container image sets it); empty serves the API only.
+//
+// The client address for rate limits (decision 41): CLIENT_IP_HEADER=CF-Connecting-IP reads that
+// header, which Cloudflare sets on all public traffic to a Render web service. For a host with its
+// own documented reverse proxies instead, TRUST_PROXY=true reads X-Forwarded-For,
+// TRUSTED_PROXY_HOPS (default 1) entries from the right. Setting both is refused: one source only.
 func Load() (Config, error) {
 	c := Config{
 		Host:             os.Getenv("HOST"),
@@ -82,10 +86,21 @@ func Load() (Config, error) {
 	// Migrations hold a session-level advisory lock, which Neon's pooler does not support, so they
 	// use the direct connection when one is given.
 	c.MigrationURL = getenv("DATABASE_URL_UNPOOLED", c.DatabaseURL)
+	if h := strings.TrimSpace(os.Getenv("CLIENT_IP_HEADER")); h != "" {
+		// Only a header a trusted edge sets and clients cannot supply; Cloudflare's is the one this
+		// deployment has evidence for. Anything else is a typo or an untrusted header.
+		if !strings.EqualFold(h, "CF-Connecting-IP") {
+			return c, errors.New("CLIENT_IP_HEADER must be CF-Connecting-IP or empty")
+		}
+		if os.Getenv("TRUST_PROXY") != "" || os.Getenv("TRUSTED_PROXY_HOPS") != "" {
+			return c, errors.New("set CLIENT_IP_HEADER or TRUST_PROXY, not both: remove TRUST_PROXY and TRUSTED_PROXY_HOPS")
+		}
+		c.ClientIPHeader = "CF-Connecting-IP"
+	}
 	if os.Getenv("TRUST_PROXY") == "true" {
-		// How many proxies append to X-Forwarded-For before the server: 1 for a single reverse
-		// proxy, 2 on Render (Cloudflare, then Render's proxy). The visitor's address is that many
-		// entries from the right; anything further left is client-supplied.
+		// How many reverse proxies append to X-Forwarded-For before the server, as documented by
+		// the host: the visitor's address is that many entries from the right; anything further
+		// left is client-supplied. Not for Render, whose hop count is not documented.
 		hops, err := strconv.Atoi(getenv("TRUSTED_PROXY_HOPS", "1"))
 		if err != nil || hops < 1 || hops > 5 {
 			return c, errors.New("TRUSTED_PROXY_HOPS must be a whole number from 1 to 5")

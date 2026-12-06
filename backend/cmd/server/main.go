@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -79,7 +80,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: httpapi.New(pool, httpapi.Options{
-			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, ProxyHops: cfg.ProxyHops,
+			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, ClientAddress: httpapi.ClientAddressSource{Header: cfg.ClientIPHeader, ProxyHops: cfg.ProxyHops},
 			Vault: vault, Payment: payment.Simulated{}, Static: static, Google: google,
 		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
@@ -90,7 +91,8 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", srv.Addr, "serving_app", static != nil, "google_sign_in", google != nil)
+		slog.Info("listening", "addr", srv.Addr, "serving_app", static != nil, "google_sign_in", google != nil,
+			"client_address", clientAddressSource(cfg))
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}
@@ -107,4 +109,15 @@ func run() error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// clientAddressSource names where rate limits take the client's address from, for the startup log.
+func clientAddressSource(cfg config.Config) string {
+	switch {
+	case cfg.ClientIPHeader != "":
+		return cfg.ClientIPHeader
+	case cfg.ProxyHops > 0:
+		return "X-Forwarded-For, " + strconv.Itoa(cfg.ProxyHops) + " from the right"
+	}
+	return "connection"
 }

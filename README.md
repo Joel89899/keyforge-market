@@ -213,11 +213,13 @@ Errors use `{"error": {"code", "message", "fields"}}`.
 Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `HOST` (empty: all
 interfaces), `APP_ORIGIN` (`http://localhost:5173`), `STATIC_DIR` (the built frontend to serve; empty in
 development, `/app/dist` in the image), `COOKIE_SECURE` (`true` in production),
-`TRUST_PROXY` (`true` only behind proxies that append to `X-Forwarded-For`, such as Render's; never on a
-server clients reach directly, since they could then choose their own address for rate limits),
-`FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` (optional Google sign-in, see
-above; all empty means off), `TRUSTED_PROXY_HOPS` (how many such proxies; default 1, `2` on Render, where Cloudflare and then
-Render's proxy each append an address; the server refuses to start on any value outside 1 to 5). Design decisions are in [docs/decisions.md](docs/decisions.md).
+`CLIENT_IP_HEADER` (`CF-Connecting-IP` on Render, where Cloudflare sets it; empty: the connection
+address; any other value stops the server), `TRUST_PROXY` and `TRUSTED_PROXY_HOPS` (only for a
+host with its own documented reverse proxies that append to `X-Forwarded-For`: `TRUST_PROXY=true`
+and the number of such proxies, 1 to 5, default 1; never together with `CLIENT_IP_HEADER`, and
+never on a server clients reach directly, since they could then choose their own address for rate
+limits), `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` (optional Google
+sign-in, see above; all empty means off). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## Known limitations
 
@@ -296,7 +298,9 @@ it is lost, the purchased and unsold keys can no longer be read.
    string), `KEY_ENCRYPTION_KEY` (step 2) and
    `APP_ORIGIN` (the service URL, e.g. `https://keyforge-market.onrender.com`, no trailing slash;
    if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE`,
-   `TRUST_PROXY` (`true`) and `TRUSTED_PROXY_HOPS` (`2`) are already in the file.
+   `CLIENT_IP_HEADER` (`CF-Connecting-IP`) are already in the file. A service created from an
+   older version of the file may still have `TRUST_PROXY` and `TRUSTED_PROXY_HOPS`: delete both
+   (the server refuses to start while either is set next to `CLIENT_IP_HEADER`).
 3. Do not set `PORT`: Render sets it (10000) and the server listens on it. `STATIC_DIR` is set in
    the image.
 
@@ -328,40 +332,53 @@ The seed applies the migrations itself, so it can run before or after the first 
 1. `curl https://<service>.onrender.com/api/health` answers `{"db":"ok","status":"ok"}`.
 2. In a browser: search, open a product, add to cart, sign in with the demo account, pay with
    `4000 0000 0000 0002` (declined), then `4242 4242 4242 4242` (paid), reveal the key, sign out.
-3. Check the client address used for rate limits. On Render every request passes Cloudflare,
-   which appends the visitor's address to `X-Forwarded-For`, and then Render's proxy, which
-   appends the address of the Cloudflare edge it came from. So the header arrives as
-   `<anything the client sent>, <visitor>, <Cloudflare edge>`, and with `TRUSTED_PROXY_HOPS=2`
-   the server reads the second entry from the right. Send eleven sign-up attempts, each with a
-   different made-up `X-Forwarded-For`:
+3. Check the client address used for rate limits (decision 41). Every public request to a Render
+   web service passes Cloudflare, which puts the visitor's address in `CF-Connecting-IP` and
+   refuses requests that already carry that header. The server reads only that header when
+   `CLIENT_IP_HEADER=CF-Connecting-IP`; `X-Forwarded-For` is ignored.
 
-   ```bash
-   U=https://<service>.onrender.com
-   for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 10.0.0.$i" \
-     -H "Origin: $U" -H 'Content-Type: application/json' \
-     -d '{"email":"x","password":"x","display_name":"x"}' "$U/api/auth/signup"; done; echo
-   ```
+   a. In the service's **Environment**: `CLIENT_IP_HEADER` is `CF-Connecting-IP`, and there is no
+      `TRUST_PROXY` or `TRUSTED_PROXY_HOPS`. In **Logs**, the latest startup line reads
+      `listening ... client_address=CF-Connecting-IP`.
+   b. Cloudflare refuses a client-supplied header (no sign-up involved):
 
-   Expected: ten `400` (the fields are invalid, so nothing is created) and then `429` (the limit is
-   10 an hour per address). The budget is your own address's, so a second run within the hour
-   answers `429` from the start; a redeploy or restart clears it. How to read other results:
+      ```bash
+      curl -s -o /dev/null -w '%{http_code}\n' -H 'CF-Connecting-IP: 198.51.100.7' https://<service>.onrender.com/api/health
+      ```
 
-   - Anything else: first check that the service's Environment settings show
-     `TRUSTED_PROXY_HOPS=2`. With 1 (the old behaviour) the key is the Cloudflare edge address;
-     edges take turns, so answers come back as `400` and `429` mixed in no order and all visitors
-     share a few budgets.
-   - Eleven `400` with the hop count at 2: the made-up entry is being read, so the proxies now
-     append fewer addresses than configured. Confirm by repeating the loop without any
-     `X-Forwarded-For`: if that answers `429` on the eleventh, the hop count is too high for the
-     current chain and must be revisited (decision 38).
+      Expected: `403` (Cloudflare error 1000). Without the header the same request answers `200`.
+   c. Once, after a fresh start (a deploy or restart clears the in-memory limits; wait until the
+      deploy is live), send eleven sign-up attempts from one machine. `-4` keeps every request on
+      one IPv4 address; the made-up `X-Forwarded-For` shows that header is not read:
 
-   The check does not need logs. Do not add a log line with addresses to diagnose it: visitor
-   addresses are personal data and the free plan keeps logs.
+      ```bash
+      U=https://<service>.onrender.com
+      for i in $(seq 1 11); do curl -4 -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 10.0.0.$i" \
+        -H "Origin: $U" -H 'Content-Type: application/json' \
+        -d '{"email":"x","password":"x","display_name":"x"}' "$U/api/auth/signup"; done; echo
+      ```
 
-   `TRUST_PROXY=false` is not a fix on Render. The server would then use `RemoteAddr`, which is
-   the proxy's address, so every visitor would share one rate-limit budget: 10 sign-ups an hour
-   and 20 sign-in attempts per 15 minutes for the whole site, and one visitor could lock everyone
-   else out.
+      Expected: ten `400` (the fields are invalid, so nothing is created) and then `429` (10 an
+      hour per address). A second run within the hour answers `429` from the start.
+   d. In **Logs**, look for a `client_address_fallback` line. There should be none. The server
+      writes it at most once per start, when a request arrives without one usable
+      `CF-Connecting-IP`, and it holds only facts about the headers (`present`, `values`,
+      `parses`, `forwarded_for_entries`), never an address.
+
+   How to read other results:
+
+   - Ten `400` then `429`, and no fallback line: working.
+   - A fallback line with `present=false`: the header did not reach the server, so those requests
+     were counted under the proxy's connection address (one shared, strict budget). Do not switch
+     to `X-Forwarded-For`; the setup needs to be looked at again.
+   - Eleven `400` and no fallback line: the header arrived, so the attempts left your network from
+     more than one address (an IPv6/IPv4 mix, a VPN or a mobile network that changes addresses).
+     Run step c again from a fixed connection after a fresh start.
+
+   Do not log visitor addresses to diagnose this: they are personal data and the free plan keeps
+   logs. Removing `CLIENT_IP_HEADER` is not a fix on Render either: the server would then use the
+   proxy's address, so every visitor would share one budget (10 sign-ups an hour and 20 sign-in
+   attempts per 15 minutes for the whole site), and one visitor could lock everyone else out.
 
 ## AI conversation record
 

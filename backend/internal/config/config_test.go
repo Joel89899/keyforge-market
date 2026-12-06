@@ -43,7 +43,7 @@ func TestProxyHops(t *testing.T) {
 		{"", "", 0, false},      // no proxy trusted: the header is ignored
 		{"", "2", 0, false},     // hops mean nothing unless TRUST_PROXY=true
 		{"true", "", 1, false},  // one proxy by default
-		{"true", "2", 2, false}, // Render: Cloudflare, then Render's proxy
+		{"true", "2", 2, false}, // two documented appending proxies
 		{"true", "0", 0, true},  // trusting the header with zero proxies would trust the client
 		{"true", "x", 0, true},  // typos must stop the server, not silently pick a default
 		{"true", "9", 0, true},  // no real deployment has that many appending proxies
@@ -62,6 +62,41 @@ func TestProxyHops(t *testing.T) {
 		}
 		if err != nil || c.ProxyHops != tc.want {
 			t.Errorf("TRUST_PROXY=%q TRUSTED_PROXY_HOPS=%q: ProxyHops = %d, err %v; want %d", tc.trust, tc.hops, c.ProxyHops, err, tc.want)
+		}
+	}
+}
+
+func TestClientIPHeader(t *testing.T) {
+	cases := []struct {
+		header, trust string
+		hops          string
+		want          string
+		wantErr       bool
+	}{
+		{"", "", "", "", false},
+		{"CF-Connecting-IP", "", "", "CF-Connecting-IP", false},
+		{" cf-connecting-ip ", "", "", "CF-Connecting-IP", false}, // header names are case-insensitive
+		{"X-Forwarded-For", "", "", "", true},                     // client-extendable: never a single trusted value
+		{"X-Real-IP", "", "", "", true},                           // not set by this deployment's edge
+		{"CF-Connecting-IP", "true", "", "", true},                // two sources would be ambiguous
+		{"CF-Connecting-IP", "false", "", "", true},               // a leftover TRUST_PROXY must be removed
+		{"CF-Connecting-IP", "", "2", "", true},                   // and a leftover hop count too
+	}
+	for _, tc := range cases {
+		t.Setenv("KEY_ENCRYPTION_KEY", "k")
+		t.Setenv("DATABASE_URL", "postgres://app@local/db")
+		t.Setenv("CLIENT_IP_HEADER", tc.header)
+		t.Setenv("TRUST_PROXY", tc.trust)
+		t.Setenv("TRUSTED_PROXY_HOPS", tc.hops)
+		c, err := Load()
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("CLIENT_IP_HEADER=%q TRUST_PROXY=%q TRUSTED_PROXY_HOPS=%q: want an error", tc.header, tc.trust, tc.hops)
+			}
+			continue
+		}
+		if err != nil || c.ClientIPHeader != tc.want || c.ProxyHops != 0 {
+			t.Errorf("CLIENT_IP_HEADER=%q: got %q hops %d err %v, want %q", tc.header, c.ClientIPHeader, c.ProxyHops, err, tc.want)
 		}
 	}
 }

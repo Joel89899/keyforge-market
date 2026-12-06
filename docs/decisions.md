@@ -161,9 +161,9 @@ as curl must send the Origin header for writes.
 
 Sign-in: 10 attempts per email and 20 per client address per 15 minutes; sign-up: 10 per address
 per hour. Limits are checked before the password, so the right password is refused too once an
-account is being guessed at, until the window passes. Behind proxies the client address is read from
-`X-Forwarded-For`, counting `TRUSTED_PROXY_HOPS` entries from the right (entries further left can
-be forged), enabled by `TRUST_PROXY=true`; see decision 38 for Render's two hops. Counters live in memory: right for one instance, which is what the free
+account is being guessed at, until the window passes. Behind Render the client address is read from
+Cloudflare's `CF-Connecting-IP` (decision 41); `X-Forwarded-For` counting is kept only for hosts
+with documented appending proxies. Counters live in memory: right for one instance, which is what the free
 plan runs; several instances would need a shared store.
 
 ## 16. Demo account
@@ -371,7 +371,7 @@ once from a laptop with the same encryption key; Neon suspends its compute after
 
 Render's documentation does not describe its `X-Forwarded-For` header. The first deploy assumed
 the client address was the header's last entry; the live check disproved that (decision 38).
-`TRUST_PROXY=false` is not a real fallback there: the server would see only the proxy's address,
+Decision 41 settles it with `CF-Connecting-IP`. Using no header at all is not a real fallback there: the server would see only the proxy's address,
 so all visitors would share one rate-limit budget and one visitor could block sign-up and sign-in
 for everyone.
 
@@ -513,7 +513,12 @@ up the offers and adds; it stays disabled (`aria-disabled`, so focus stays on it
 Errors are shown and spoken as before.
 
 
-## 38. Client address on Render: two appending proxies
+## 38. Client address on Render: two appending proxies (superseded by 41)
+
+Superseded: the two-hop chain below was inferred from status codes and one write-up, never
+confirmed, and Render does not document a hop count. One correction to the text below: a hop
+count larger than the chain does not read a client entry; `clientIP` then falls back to the
+connection address. A count that fits the chain reads whatever entry sits that far from the right.
 
 The first deploy read the last `X-Forwarded-For` entry. The README check (eleven sign-ups with
 made-up values) never reached 429. Further probes on 2026-12-06, with invalid sign-up bodies so
@@ -645,3 +650,52 @@ the demo account, larger-quantity merge, two accounts in one browser with a remo
 removed, Google sign-in (stand-in identity), decline versus paid clearing only the buyer's cart,
 no cart flash and no misplaced add while `/api/auth/me` is held, other tabs following cart
 changes and sign-in/out, the legacy prompt, and axe on the new notices.
+
+## 41. Client address on Render: Cloudflare's `CF-Connecting-IP`
+
+Decision 38 chose `X-Forwarded-For`, 2 entries from the right. After that change, a live check
+with distinct made-up values still gave eleven `400`, and nothing documents the hop count. Render's
+DDoS article only says traffic passes Cloudflare and Render's load balancers, and its example reads
+the leftmost `X-Forwarded-For` entry, which the client controls. Counting hops would keep resting on
+a guess.
+
+The evidence for `CF-Connecting-IP` is better. Cloudflare recommends it over `X-Forwarded-For` (one
+address, set at its edge). Render's PocketBase article (July 2026) recommends it for public web
+services, says Cloudflare adds it when forwarding to Render, and says a client-supplied copy is
+refused with HTTP 403 (Cloudflare error 1000) rather than passed on. Cloudflare's error 1000 page
+lists that cause. Checked on this service on 2026-12-06 with `/api/health` only: a request carrying a
+made-up `CF-Connecting-IP` got `403`, `error code: 1000` from `server: cloudflare`, and the same
+request without it got `200`.
+
+Remaining paths, and why they do not open a bypass:
+
+- **Render's private network** skips Cloudflare, and a caller there can set any value. Only services
+  in the same Render workspace can use it, and this project has none.
+- **Cloudflare Workers** in other zones arrive with a fixed Cloudflare address, so they cannot pick
+  one. Same-zone Workers are Render's own.
+- **Render** says all inbound traffic to web services passes Cloudflare. No public route to the
+  container without it is documented.
+- **A missing header** is not trusted to mean anything. Without exactly one value that parses as an
+  IP address, the server uses the connection address, which is the proxy's. Such requests share one
+  strict budget, so dropping the header cannot be used to escape the limit.
+
+`CLIENT_IP_HEADER=CF-Connecting-IP` turns this on, and no other value is accepted. Setting it next to
+`TRUST_PROXY` stops the server, so a leftover setting cannot quietly pick the other source. The
+`X-Forwarded-For` mode stays for hosts with documented appending proxies; the e2e server uses it
+with 1.
+
+Observability without addresses: the startup line names the source (`client_address=...`). The
+first request that falls back writes one `client_address_fallback` line per process, with only
+`present`, `values`, `parses` and `forwarded_for_entries`. A test checks that this line never
+contains an address.
+
+Not done: grouping IPv6 addresses by /64. A visitor with an IPv6 range can still spread attempts over
+many addresses, as before this change; it is a separate rate-limit decision.
+
+Tested: header mode with forged `X-Forwarded-For`, IPv6 and IPv4-mapped forms, absent, empty,
+listed, repeated and port-suffixed values falling back; `X-Forwarded-For` mode with one proxy and a
+too-short chain; the config rules; the address-free log line. An HTTP test covers one visitor with
+changing `X-Forwarded-For` and proxy connections who gets `429` on the 11th attempt, another visitor
+with their own budget, and headerless requests sharing one budget. Replacing header mode with the
+leftmost `X-Forwarded-For` entry fails four of these tests.
+

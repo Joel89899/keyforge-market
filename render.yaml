@@ -25,12 +25,11 @@ services:
         sync: false
       - key: COOKIE_SECURE
         value: "true"
-      - key: TRUST_PROXY
-        value: "true"
-      # Two proxies append to X-Forwarded-For before the app: Cloudflare (adds the visitor) and
-      # Render's proxy (adds the Cloudflare edge). The visitor is the 2nd entry from the right.
-      - key: TRUSTED_PROXY_HOPS
-        value: "2"
+      # The client address for rate limits: Cloudflare sets CF-Connecting-IP on all public traffic
+      # to a Render web service and refuses requests that already carry it (decision 41). Do not
+      # also set TRUST_PROXY or TRUSTED_PROXY_HOPS: the server refuses to start with both.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
       # Optional Google sign-in (README, Google sign-in). Public Firebase web config, not secrets;
       # leave both empty to keep it off.
       - key: FIREBASE_PROJECT_ID

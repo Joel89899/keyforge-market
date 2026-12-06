@@ -29,9 +29,9 @@ type Options struct {
 	AppOrigin string
 	// CookieSecure marks the session cookie HTTPS-only. True in production.
 	CookieSecure bool
-	// ProxyHops is how many trusted reverse proxies append to X-Forwarded-For in front of the
-	// server (Render: 2, Cloudflare then Render's own). 0 ignores the header. See clientIP.
-	ProxyHops int
+	// ClientAddress says where the caller's address for rate limits comes from: on Render the
+	// CF-Connecting-IP header. The zero value uses the connection address. See clientip.go.
+	ClientAddress ClientAddressSource
 	// Google turns on "Continue with Google" through Firebase Authentication. Nil: off.
 	Google *GoogleSignIn
 	// Vault decrypts purchased key codes; Payment charges buyers. Both are required.
