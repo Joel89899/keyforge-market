@@ -4,7 +4,7 @@ import { useAddFlow } from '../lib/addFlow'
 import { Cover } from '../components/Cover'
 import { Price } from '../components/Price'
 import type { Offer, ProductDetail } from '../lib/api'
-import { MAX_QUANTITY, addToCart, cartCount, useCart, writeCart, type AddOutcome } from '../lib/cart'
+import { MAX_QUANTITY, addToCart, cartCount, cartReady, currentCart, useCart, writeCart, type AddOutcome } from '../lib/cart'
 import { formatEUR } from '../lib/money'
 import { lowestPriced } from '../lib/offers'
 import { useApi, useDocumentTitle } from '../lib/useApi'
@@ -46,8 +46,11 @@ export function Product() {
   const lowestIds = lowestPriced(p.offers)
   const inCart = (o: Offer) => cart.find((l) => l.offerId === o.id)?.quantity ?? 0
 
-  function add(o: Offer, at: Feedback['at'], trigger: HTMLElement) {
-    const r = addToCart(cart, o.id, o.stock)
+  async function add(o: Offer, at: Feedback['at'], trigger: HTMLElement) {
+    // Until /api/auth/me answers there is no cart to add to; the add waits for it (a moment),
+    // then reads the cart as stored, which is the right owner's.
+    await cartReady()
+    const r = addToCart(currentCart(), o.id, o.stock)
     if (r.outcome === 'added' || r.outcome === 'increased') {
       writeCart(r.lines)
       const q = r.lines.find((l) => l.offerId === o.id)?.quantity ?? 0

@@ -80,7 +80,8 @@ Inventory is finite on purpose (no automatic top-up), so sold-out behaviour stay
 
 The cart is `{offerId, qty}` pairs in localStorage. The server prices it whenever it is shown and
 again at checkout, so the client never supplies prices. Sign-in is needed only at checkout.
-Cost: the cart does not follow the user across devices.
+Cost: the cart does not follow the user across devices. Since decision 40 each account (and the
+signed-out visitor) has its own cart in the browser.
 
 ## 10. Search: per-word trigram matching in Postgres
 
@@ -225,7 +226,7 @@ buyer was shown. A stored cart is read defensively (bad JSON, duplicates, odd va
 quantities above 5 are capped), and anything stored besides ids and quantities is ignored, so
 editing it cannot change a price. The cart page re-prices through `/api/cart/quote` on every
 change and flags lines whose stock fell or whose offer was withdrawn. Another tab's changes show
-up through the `storage` event.
+up through the `storage` event. Since decision 40 there is one such cart per owner.
 
 ## 22. Offer comparison layout
 
@@ -251,9 +252,9 @@ test checks the headers of a decline followed by a paid retry: two valid, differ
 ## 24. Sign-in screens and the cart
 
 The session stays an HttpOnly cookie; the page learns who is signed in from `/api/auth/me` once
-on load. The cart lives in browser storage, apart from the session, so signing in, signing up or
-out never touches it: a guest who presses Check out is sent to `/signin?next=/checkout` with the
-note "Your cart is kept", and comes back to the same cart. `next` is accepted only as a path on
+on load. A guest who presses Check out is sent to `/signin?next=/checkout` with the note "Your
+cart is kept", and comes back with that cart merged into the account's (decision 40; until then
+there was a single browser-wide cart that signing in or out never touched). `next` is accepted only as a path on
 this site (no `//host`, backslashes or other schemes; `src/lib/returnPath.ts`, unit-tested),
 so the sign-in page cannot be used to send people elsewhere. Errors appear next to their fields,
 and focus moves to the first problem after a failed submit. The move happens in an effect, after
@@ -584,3 +585,63 @@ popup replaced by a development-only hook that production builds do not contain.
 the real Google popup, which needs a Firebase project (README steps). The CSP sources follow the
 Firebase SDK's popup flow; a violation would show in the browser console during that first live
 check.
+
+## 40. One browser cart per account, and one for the signed-out visitor
+
+The single browser-wide cart (`kf-cart-v1`) was right for one person but wrong for a browser that
+several accounts use: it stayed on screen after sign-out and showed one account's choices to the
+next. Carts are now kept per owner, still only in this browser (decision 9 stands: no server cart,
+no sync between devices): `kf-cart-v2:guest` and `kf-cart-v2:user:<account id>`, each holding
+offer ids and quantities only. Prices, titles and stock still come from `/api/cart/quote`.
+
+Whose cart is shown follows `/api/auth/me`. Until it answers, no cart is shown and none can be
+written. The header shows no count, the cart page and preview say "Loading your cart", and an add
+pressed in that moment waits for the answer and then goes to the right cart. Showing the guest
+cart first and swapping it a moment later was the alternative: it flashes one owner's cart at
+another and lets an add land in the wrong one.
+
+Merge policy, applied after a successful sign-in or sign-up of any kind (password, Google, the
+demo account), in `src/lib/cart.ts` (`mergeCarts`, unit-tested):
+
+- The account's lines keep their order. Guest offers the account lacks are appended in the guest
+  cart's order.
+- An offer in both carts gets the larger of the two quantities, never the sum, capped at 5. Keys
+  are bought with money, and summing would buy two of something the buyer chose once in each
+  cart. It also makes the merge safe to repeat: merging the same carts again changes nothing, so a
+  page that dies halfway (the account cart is written before the guest cart is emptied) does no
+  harm.
+- Offers that would make an eleventh line are not dropped. They stay in the guest cart, and while
+  signed in the cart page names them and offers "Add them to this cart" once there is room. This is
+  worked out from storage, so it survives reloads.
+- Stock is not checked at merge time, since the browser does not know it. The quote flags any line
+  above the stock left, as for every cart, and checkout checks again.
+
+Not a sign-in: a page load that finds an existing session shows that account's cart and leaves the
+guest cart alone (it shows again after sign-out). Signing out deletes no cart. Paying clears only
+the buyer's cart: checkout records the owner when Pay is pressed and clears that cart, whatever
+another tab did meanwhile. A decline keeps it (decision 23).
+
+Tabs: the `storage` event still carries cart changes to other tabs, and each tab reacts only to
+the cart it shows. Sign-in and sign-out also write a meaningless value to `kf-auth-changed`, and
+other tabs then ask `/api/auth/me` again. Without that, a tab still showing account A would keep
+showing A's cart, and checking out from it, after B signed in elsewhere (the session cookie is
+shared).
+
+Migration: a `kf-cart-v1` cart may have been filled by any account or by a signed-out visitor,
+and nothing records which. Giving it to whoever happens to be signed in, or merging it at the next
+sign-in, could hand one person's choices to another. On first load it moves to
+`kf-cart-v2:unclaimed` and the old key is removed. It joins no cart by itself. The cart page lists
+it under "Items from an earlier visit" with "Add to this cart" (the merge rules above) and "Remove
+them". A tab still running the old code may write `kf-cart-v1` again, and that is moved the same
+way.
+
+Limits of this separation: it keeps one account's cart off another account's screens. It is not a
+secret from someone at the same browser profile, since developer tools show every stored cart.
+Saved games are still one list per browser.
+
+Tested: the merge rules and the store (owners, sign-in merge, leftovers, legacy migration) as unit
+tests over an in-memory storage; in Playwright on desktop and phone: guest to account merge with
+the demo account, larger-quantity merge, two accounts in one browser with a removal that stays
+removed, Google sign-in (stand-in identity), decline versus paid clearing only the buyer's cart,
+no cart flash and no misplaced add while `/api/auth/me` is held, other tabs following cart
+changes and sign-in/out, the legacy prompt, and axe on the new notices.

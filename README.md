@@ -95,7 +95,7 @@ server in Claude Code (with the system Chromium).
 - **Cart** (`/cart`): kept in this browser only (offer ids and quantities). Prices, titles and
   stock always come from `/api/cart/quote`; lines with too little stock or a withdrawn offer are
   flagged and left out of the total. "Check out" leads to checkout, through sign-in for guests.
-  Signing in or up keeps the cart. Cart and checkout use a compact header (logo, the progress
+  See "Carts and accounts" below. Cart and checkout use a compact header (logo, the progress
   Cart, Payment, Keys delivered, and "Continue shopping"); order pages show the same progress in
   the page. Only a paid order completes it.
 - **Sign in and sign up** (`/signin`, `/signup`): return to the page that asked (only paths on
@@ -107,6 +107,34 @@ server in Claude Code (with the system Chromium).
 - **Orders** (`/orders`, `/orders/{id}`): history with paid and declined orders. Keys of a paid
   order are shown one at a time with "Reveal key", only to the owner; the code is never stored in
   the browser.
+
+### Carts and accounts
+
+Each browser keeps one cart for the signed-out visitor and one per account, in `localStorage`
+(`kf-cart-v2:guest`, `kf-cart-v2:user:<account id>`; offer ids and quantities only, never
+prices). The details are in decision 40.
+
+- **Signing in or up** (password, Google or the demo account) moves the guest cart into that
+  account's cart. An offer in both carts keeps the larger quantity, not the sum. New offers are
+  added after the account's own, up to the limit of 10 different offers; any that do not fit stay
+  in the signed-out cart, and the cart page offers to add them once there is room.
+- **Signing out** keeps the account's cart in the browser and shows the signed-out cart. Signing
+  in to the same account in the same browser shows that account's cart again; another account
+  never sees it.
+- **Opening the site** with a session already active shows that account's cart and leaves the
+  signed-out cart alone. No cart is shown until `/api/auth/me` answers, so the wrong one never
+  flashes. An add made in that moment waits for the answer.
+- **Paying** clears only the buyer's cart; a declined card keeps it.
+- **Other tabs** follow cart changes, and a sign-in or sign-out in one tab makes the others check
+  who is signed in.
+- **Carts from before this change** (`kf-cart-v1`, one cart for everyone using the browser) cannot
+  be matched to an account. On the first visit after the update they move aside: they are not
+  given to anyone, and the cart page shows them under "Items from an earlier visit" with "Add to
+  this cart" and "Remove them".
+
+Carts stay in the browser: no server cart, no sync between devices. Separate carts keep one
+account's choices out of another account's screens, but anyone with the browser's developer tools
+can read every cart stored in it.
 
 ## Demo account
 
@@ -209,8 +237,10 @@ Render's proxy each append an address; the server refuses to start on any value 
   the API's documented answer for "not signed in"; the app treats it as the normal guest state
   (decision 29), but browsers always print 4xx responses and page code cannot hide them.
 - The owner can reveal a key as many times as they like; only the first reveal is recorded.
-- Saved games live in one browser (up to 50); they are not tied to an account and do not follow
-  the buyer to another device.
+- Carts are kept per account but only in one browser; they do not follow the buyer to another
+  device (decision 40).
+- Saved games live in one browser (up to 50); they are not tied to an account (unlike the cart)
+  and do not follow the buyer to another device.
 - Game data is demo data (see the note at the top).
 
 ## Deployment

@@ -1,10 +1,9 @@
 import { expect, type Page } from '@playwright/test'
-import { cartButton, closeAddedDialog, test } from './helpers'
+import { cartButton, closeAddedDialog, storedCart, test } from './helpers'
 
 const SLUG = 'hollow-knight-steam-global'
 const card = (page: Page, title: string) => page.locator('.tile').filter({ has: page.getByRole('link', { name: title, exact: true }) }).first()
-const storedOfferIds = (page: Page) =>
-  page.evaluate(() => (JSON.parse(localStorage.getItem('kf-cart-v1') ?? '[]') as { offerId: number }[]).map((l) => l.offerId))
+const storedOfferIds = async (page: Page) => (await storedCart(page)).map((l) => l.offerId)
 
 test('the header has search, saved, account and cart; every category link is a real store filter', async ({ page }) => {
   await page.goto('/')

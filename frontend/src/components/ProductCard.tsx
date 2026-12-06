@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import { getJSON, type ProductDetail, type ProductSummary } from '../lib/api'
-import { addToCart, cartCount, currentCart, writeCart, type AddOutcome } from '../lib/cart'
+import { addToCart, cartCount, cartReady, currentCart, writeCart, type AddOutcome } from '../lib/cart'
 import { cheapestAvailable } from '../lib/offers'
 import { currentSaved, toggleSaved, useSaved, writeSaved } from '../lib/saved'
 import { useAddFlow } from '../lib/addFlow'
@@ -35,6 +35,7 @@ export function ProductCard({ product, headingLevel = 3 }: { product: ProductSum
       if (!offer) {
         text = 'Every seller is sold out of this game.'
       } else {
+        await cartReady() // never add to a cart before knowing whose it is
         const r = addToCart(currentCart(), offer.id, offer.stock)
         if (r.outcome === 'added' || r.outcome === 'increased') {
           writeCart(r.lines)

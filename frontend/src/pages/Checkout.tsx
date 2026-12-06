@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router'
 import { Field } from '../components/Field'
 import { ApiError, postJSON, type Order } from '../lib/api'
 import { useAuth } from '../lib/useAuth'
-import { useCart, writeCart } from '../lib/cart'
+import { cartOwner, useCart, writeCartOf } from '../lib/cart'
 import { attemptFor, newIdempotencyKey, settle, type Attempt } from '../lib/checkoutAttempt'
 import { formatEUR } from '../lib/money'
 import { useDocumentTitle } from '../lib/useApi'
@@ -55,6 +55,9 @@ export function Checkout() {
     if (!/^\d{3,4}$/.test(cvc)) errs.cvc = 'Enter the 3 or 4 digit security code.'
     if (Object.keys(errs).length) return showProblem({ text: 'Check the card details marked below.' }, errs)
 
+    // The buyer's cart, fixed now: if another tab switches accounts meanwhile, a paid order still
+    // clears only the cart that was bought.
+    const buyer = cartOwner()
     const att = attemptFor(attempt.current, lines, newIdempotencyKey)
     attempt.current = att
     setBusy(true)
@@ -66,7 +69,7 @@ export function Checkout() {
       }, undefined, { 'Idempotency-Key': att.key })
       attempt.current = null
       navigate(`/orders/${r.order.id}`, { replace: true, state: { justPaid: true } })
-      writeCart([])
+      if (buyer) writeCartOf(buyer, [])
     } catch (err) {
       const ae = err instanceof ApiError ? err : new ApiError(0, 'unknown', 'Something went wrong.')
       attempt.current = settle(att, ae.status)

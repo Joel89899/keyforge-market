@@ -2,7 +2,10 @@ import { Link } from 'react-router'
 import { CoverThumb } from '../components/Cover'
 import type { QuoteLine } from '../lib/api'
 import { useQuote } from '../lib/useQuote'
-import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
+import {
+  MAX_LINES, MAX_QUANTITY, cartCount, claimUnclaimedCart, discardUnclaimedCart, moveGuestCartIntoAccount, removeLine, setQuantity,
+  useCartState, useUnclaimedCart, writeCart, type CartLine,
+} from '../lib/cart'
 import { formatEUR } from '../lib/money'
 import { useDocumentTitle } from '../lib/useApi'
 
@@ -11,14 +14,48 @@ import { useDocumentTitle } from '../lib/useApi'
 // the server's quote, so nothing stored in the browser can change what is charged.
 export function Cart() {
   useDocumentTitle('Cart')
-  const lines = useCart()
+  const { ready, lines, waitingInGuest } = useCartState()
   const { current, quote, retry } = useQuote(lines)
   const update = (next: CartLine[]) => writeCart(next)
+
+  // Until /api/auth/me answers, nobody's cart is shown (not the guest's, not an account's).
+  if (!ready) {
+    return (
+      <div className="wrap cart">
+        <h1 className="store-title">Your cart</h1>
+        <p className="filters-loading">Loading your cart</p>
+      </div>
+    )
+  }
+
+  const notices = (
+    <>
+      <UnclaimedCart cart={lines} />
+      {waitingInGuest.length > 0 && (
+        <section className="auth-notice cart-notice" aria-labelledby="waiting-title">
+          <h2 id="waiting-title" className="cart-notice-title">Items from before you signed in</h2>
+          <p>
+            {waitingInGuest.length === 1 ? '1 offer' : `${waitingInGuest.length} offers`} from before you signed in did not fit:
+            a cart holds at most {MAX_LINES} different offers. {waitingInGuest.length === 1 ? 'It stays' : 'They stay'} in
+            the signed-out cart in this browser.
+          </p>
+          {lines.length < MAX_LINES ? (
+            <div className="cart-notice-actions">
+              <button type="button" className="button button-secondary" onClick={moveGuestCartIntoAccount}>Add them to this cart</button>
+            </div>
+          ) : (
+            <p>Remove an offer below to make room for {waitingInGuest.length === 1 ? 'it' : 'them'}.</p>
+          )}
+        </section>
+      )}
+    </>
+  )
 
   if (lines.length === 0) {
     return (
       <div className="wrap cart">
         <h1 className="store-title">Your cart</h1>
+        {notices}
         <div className="empty">
           <h2>Your cart is empty</h2>
           <p>Find a game, compare sellers and add the offer you want.</p>
@@ -32,6 +69,7 @@ export function Cart() {
   return (
     <div className="wrap cart">
       <h1 className="store-title">Your cart</h1>
+      {notices}
       <p className="cart-count" aria-live="polite">{n === 1 ? '1 key' : `${n} keys`} from {lines.length === 1 ? '1 seller offer' : `${lines.length} seller offers`}</p>
 
       {current?.error && (
@@ -70,6 +108,41 @@ export function Cart() {
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * A cart saved before carts were kept per account (the old browser-wide `kf-cart-v1`). Nobody can
+ * tell which account filled it, so it joins a cart only when the visitor chooses to (decision 40).
+ */
+function UnclaimedCart({ cart }: { cart: CartLine[] }) {
+  const lines = useUnclaimedCart()
+  // With a full cart only offers already in it can be added (as a quantity change).
+  const fits = cart.length < MAX_LINES || lines.some((l) => cart.some((c) => c.offerId === l.offerId))
+  const { quote } = useQuote(lines)
+  if (lines.length === 0) return null
+  const n = cartCount(lines)
+  return (
+    <section className="auth-notice cart-notice" aria-labelledby="unclaimed-title">
+      <h2 id="unclaimed-title" className="cart-notice-title">Items from an earlier visit</h2>
+      <p>
+        This browser kept {n === 1 ? '1 key' : `${n} keys`} in a cart from before carts were kept separately for
+        each account, so it may have been filled by someone else using this browser.
+      </p>
+      {quote && (
+        <ul className="cart-notice-list">
+          {quote.lines.map((l) => (
+            <li key={l.offer_id}>{l.status === 'unavailable' ? 'An offer that is no longer sold' : `${l.product.title} from ${l.seller.name}`}, {l.quantity} {l.quantity === 1 ? 'key' : 'keys'}</li>
+          ))}
+        </ul>
+      )}
+      <div className="cart-notice-actions">
+        {fits
+          ? <button type="button" className="button button-secondary" onClick={claimUnclaimedCart}>Add to this cart</button>
+          : <p>Your cart is full ({MAX_LINES} different offers). Remove an offer below to make room.</p>}
+        <button type="button" className="link-button" onClick={discardUnclaimedCart}>Remove them</button>
+      </div>
+    </section>
   )
 }
 

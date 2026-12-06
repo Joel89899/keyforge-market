@@ -50,11 +50,28 @@ export async function closeAddedDialog(page: Page) {
 /** The header Cart control (it opens the cart preview). Its name carries the count: "Cart 2 keys". */
 export const cartButton = (page: Page) => page.getByRole('button', { name: /^Cart/ })
 
-/** Keys in the browser cart. Cart and checkout pages use the purchase-flow header, which has no
- *  Cart control, so the count is read from storage there. */
+export type StoredLine = { offerId: number; quantity: number }
+
+/** The browser-storage key of the cart this browser shows now: the signed-in account's, or the
+ *  guest's (decision 40). The page's request context shares its cookies, so /me answers for it. */
+export async function activeCartKey(page: Page) {
+  const me = await page.request.get('/api/auth/me')
+  if (!me.ok()) return 'kf-cart-v2:guest'
+  const { user } = (await me.json()) as { user: { id: string } }
+  return `kf-cart-v2:user:${encodeURIComponent(user.id)}`
+}
+
+/** One stored cart's lines, as the browser keeps them (offer ids and quantities only). */
+export async function storedCart(page: Page, key?: string): Promise<StoredLine[]> {
+  const k = key ?? (await activeCartKey(page))
+  const raw = await page.evaluate((k) => localStorage.getItem(k), k)
+  return raw ? (JSON.parse(raw) as StoredLine[]) : []
+}
+
+/** Keys in the shown browser cart. Cart and checkout pages use the purchase-flow header, which has
+ *  no Cart control, so the count is read from storage there. */
 export async function storedKeys(page: Page) {
-  const raw = await page.evaluate(() => localStorage.getItem('kf-cart-v1'))
-  return raw ? (JSON.parse(raw) as { quantity: number }[]).reduce((n, l) => n + l.quantity, 0) : 0
+  return (await storedCart(page)).reduce((n, l) => n + l.quantity, 0)
 }
 
 /** Opens the full cart as a user would: the header Cart control, then View cart in the preview. */

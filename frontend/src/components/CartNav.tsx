@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { Link, useLocation } from 'react-router'
 import type { QuoteLine } from '../lib/api'
-import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCart, writeCart, type CartLine } from '../lib/cart'
+import { MAX_QUANTITY, cartCount, removeLine, setQuantity, useCartState, useUnclaimedCart, writeCart, type CartLine } from '../lib/cart'
 import { formatEUR } from '../lib/money'
 import { useQuote } from '../lib/useQuote'
 import { CoverThumb } from './Cover'
@@ -14,14 +14,16 @@ const EXIT_MS = 140 // the preview's exit in app.css, plus a little; shorter tha
  * the Cart control. Following any link in it (or anywhere) closes it too.
  */
 export function CartNav() {
-  const count = cartCount(useCart())
-  // Count every rise in the cart count (not the first render, not removals). The badge is keyed
-  // by it, so each add remounts it and its pop replays; the number shows the new count at once.
-  const [shownCount, setShownCount] = useState(count)
+  const cart = useCartState()
+  const count = cartCount(cart.lines)
+  // Count every rise in the cart count (not removals, and not a cart appearing: the first one once
+  // the session is known, or another owner's after a sign-in or sign-out). The badge is keyed by
+  // it, so each add remounts it and its pop replays; the number shows the new count at once.
+  const [shown, setShown] = useState<{ owner: string | null; count: number }>({ owner: cart.owner, count })
   const [rises, setRises] = useState(0)
-  if (count !== shownCount) {
-    setShownCount(count)
-    if (count > shownCount) setRises(rises + 1)
+  if (cart.owner !== shown.owner || count !== shown.count) {
+    setShown({ owner: cart.owner, count })
+    if (cart.owner === shown.owner && count > shown.count) setRises(rises + 1)
   }
 
   const [open, setOpen] = useState(false)
@@ -107,7 +109,7 @@ function CartPreview({ open, anchor, onClose }: { open: boolean; anchor: RefObje
 
 /** Names, prices and stock come from the server quote; the browser only knows offer ids. */
 function PreviewBody({ onClose }: { onClose: () => void }) {
-  const lines = useCart()
+  const { ready, lines } = useCartState()
   const { current, quote, retry } = useQuote(lines)
   const title = useRef<HTMLHeadingElement>(null)
   const n = cartCount(lines)
@@ -126,9 +128,12 @@ function PreviewBody({ onClose }: { onClose: () => void }) {
         </button>
       </div>
 
-      {lines.length === 0 ? (
+      {!ready ? (
+        <p className="preview-loading">Loading your cart</p>
+      ) : lines.length === 0 ? (
         <div className="preview-empty">
           <p>Your cart is empty.</p>
+          <UnclaimedHint />
           <Link to="/store" className="button button-primary button-block">Browse all games</Link>
         </div>
       ) : current?.error && !quote ? (
@@ -168,6 +173,13 @@ function PreviewBody({ onClose }: { onClose: () => void }) {
       )}
     </div>
   )
+}
+
+/** A cart from before carts were kept per account waits on the cart page for the visitor's choice. */
+function UnclaimedHint() {
+  const n = cartCount(useUnclaimedCart())
+  if (n === 0) return null
+  return <p>This browser also kept {n === 1 ? '1 key' : `${n} keys`} from an earlier visit. <Link to="/cart">Review them on the cart page</Link>.</p>
 }
 
 function PreviewLine({ line, onQuantity, onRemove }: { line: QuoteLine; onQuantity: (q: number) => void; onRemove: () => void }) {

@@ -153,7 +153,7 @@ test('with many lines only the list scrolls; the heading, total and actions stay
   }
   expect(lines.length).toBeGreaterThanOrEqual(6)
   await page.goto('/')
-  await page.evaluate((l) => localStorage.setItem('kf-cart-v1', JSON.stringify(l)), lines)
+  await page.evaluate((l) => localStorage.setItem('kf-cart-v2:guest', JSON.stringify(l)), lines)
   await page.reload()
 
   await cartButton(page).click()
