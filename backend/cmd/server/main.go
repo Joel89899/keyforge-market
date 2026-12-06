@@ -70,7 +70,7 @@ func run() error {
 	srv := &http.Server{
 		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: httpapi.New(pool, httpapi.Options{
-			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, TrustProxy: cfg.TrustProxy,
+			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, ProxyHops: cfg.ProxyHops,
 			Vault: vault, Payment: payment.Simulated{}, Static: static,
 		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,

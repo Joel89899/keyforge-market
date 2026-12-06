@@ -144,8 +144,10 @@ Errors use `{"error": {"code", "message", "fields"}}`.
 Environment: `DATABASE_URL`, `KEY_ENCRYPTION_KEY` (required); `PORT` (8081), `HOST` (empty: all
 interfaces), `APP_ORIGIN` (`http://localhost:5173`), `STATIC_DIR` (the built frontend to serve; empty in
 development, `/app/dist` in the image), `COOKIE_SECURE` (`true` in production),
-`TRUST_PROXY` (`true` only behind a proxy that sets `X-Forwarded-For`, such as Render's; never on a
-server clients reach directly, since they could then choose their own address for rate limits). Design decisions are in [docs/decisions.md](docs/decisions.md).
+`TRUST_PROXY` (`true` only behind proxies that append to `X-Forwarded-For`, such as Render's; never on a
+server clients reach directly, since they could then choose their own address for rate limits),
+`TRUSTED_PROXY_HOPS` (how many such proxies; default 1, `2` on Render, where Cloudflare and then
+Render's proxy each append an address; the server refuses to start on any value outside 1 to 5). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## Known limitations
 
@@ -216,8 +218,8 @@ it is lost, the purchased and unsold keys can no longer be read.
 2. When asked, enter `DATABASE_URL` (Neon pooled string), `DATABASE_URL_UNPOOLED` (Neon direct
    string), `KEY_ENCRYPTION_KEY` (step 2) and
    `APP_ORIGIN` (the service URL, e.g. `https://keyforge-market.onrender.com`, no trailing slash;
-   if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE` and
-   `TRUST_PROXY` are already `true` in the file.
+   if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE`,
+   `TRUST_PROXY` (`true`) and `TRUSTED_PROXY_HOPS` (`2`) are already in the file.
 3. Do not set `PORT`: Render sets it (10000) and the server listens on it. `STATIC_DIR` is set in
    the image.
 
@@ -249,37 +251,40 @@ The seed applies the migrations itself, so it can run before or after the first 
 1. `curl https://<service>.onrender.com/api/health` answers `{"db":"ok","status":"ok"}`.
 2. In a browser: search, open a product, add to cart, sign in with the demo account, pay with
    `4000 0000 0000 0002` (declined), then `4242 4242 4242 4242` (paid), reveal the key, sign out.
-3. Check the client address used for rate limits. Render's documentation does not describe its
-   `X-Forwarded-For` header, and `TRUST_PROXY=true` assumes the client address is its last entry.
-   Send eleven sign-up attempts with made-up `X-Forwarded-For` values:
+3. Check the client address used for rate limits. On Render every request passes Cloudflare,
+   which appends the visitor's address to `X-Forwarded-For`, and then Render's proxy, which
+   appends the address of the Cloudflare edge it came from. So the header arrives as
+   `<anything the client sent>, <visitor>, <Cloudflare edge>`, and with `TRUSTED_PROXY_HOPS=2`
+   the server reads the second entry from the right. Send eleven sign-up attempts, each with a
+   different made-up `X-Forwarded-For`:
 
    ```bash
-   for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: 10.0.0.$i" \
-     -H 'Origin: https://<service>.onrender.com' -H 'Content-Type: application/json' \
-     -d '{"email":"x","password":"x","display_name":"x"}' https://<service>.onrender.com/api/auth/signup; done
+   U=https://<service>.onrender.com
+   for i in $(seq 1 11); do curl -s -o /dev/null -w '%{http_code} ' -H "X-Forwarded-For: 10.0.0.$i" \
+     -H "Origin: $U" -H 'Content-Type: application/json' \
+     -d '{"email":"x","password":"x","display_name":"x"}' "$U/api/auth/signup"; done; echo
    ```
 
-   The eleventh should answer 429 (the limit is 10 an hour per address). If every answer is 400,
-   the made-up header decides the address, so anyone could dodge the limits by changing it. Do not
-   publish the link until this is fixed:
+   Expected: ten `400` (the fields are invalid, so nothing is created) and then `429` (the limit is
+   10 an hour per address). The budget is your own address's, so a second run within the hour
+   answers `429` from the start; a redeploy or restart clears it. How to read other results:
 
-   1. Look at the chain the proxy actually forwards. Temporarily log `X-Forwarded-For` and
-      `RemoteAddr` (one `slog.Info` line at the top of `clientIP` in
-      `backend/internal/httpapi/auth_handlers.go`, importing `log/slog`), redeploy, send one
-      request with a made-up `X-Forwarded-For: 10.0.0.1` and one without, and compare the logged values with your real
-      public address (`curl -s https://api.ipify.org`).
-   2. Find the entry the proxy itself appends (the one that is your real address in both
-      requests, whatever you sent) and change `clientIP` to read that entry, for example counting
-      from the right instead of taking the last. Add a unit test with the header shape you
-      observed, including a made-up first entry.
-   3. Remove the temporary log, run `scripts/test-backend.sh`, redeploy and run the check above
-      again until the eleventh attempt answers 429.
+   - Anything else: first check that the service's Environment settings show
+     `TRUSTED_PROXY_HOPS=2`. With 1 (the old behaviour) the key is the Cloudflare edge address;
+     edges take turns, so answers come back as `400` and `429` mixed in no order and all visitors
+     share a few budgets.
+   - Eleven `400` with the hop count at 2: the made-up entry is being read, so the proxies now
+     append fewer addresses than configured. Confirm by repeating the loop without any
+     `X-Forwarded-For`: if that answers `429` on the eleventh, the hop count is too high for the
+     current chain and must be revisited (decision 38).
+
+   The check does not need logs. Do not add a log line with addresses to diagnose it: visitor
+   addresses are personal data and the free plan keeps logs.
 
    `TRUST_PROXY=false` is not a fix on Render. The server would then use `RemoteAddr`, which is
    the proxy's address, so every visitor would share one rate-limit budget: 10 sign-ups an hour
    and 20 sign-in attempts per 15 minutes for the whole site, and one visitor could lock everyone
-   else out. Use it only as a short stopgap while the parsing is fixed, and say so in the demo
-   notes.
+   else out.
 
 ## AI conversation record
 

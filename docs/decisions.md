@@ -160,9 +160,9 @@ as curl must send the Origin header for writes.
 
 Sign-in: 10 attempts per email and 20 per client address per 15 minutes; sign-up: 10 per address
 per hour. Limits are checked before the password, so the right password is refused too once an
-account is being guessed at, until the window passes. Behind Render's proxy the client address is
-the last `X-Forwarded-For` entry (the one the proxy adds; earlier entries can be forged), enabled
-by `TRUST_PROXY=true`. Counters live in memory: right for one instance, which is what the free
+account is being guessed at, until the window passes. Behind proxies the client address is read from
+`X-Forwarded-For`, counting `TRUSTED_PROXY_HOPS` entries from the right (entries further left can
+be forged), enabled by `TRUST_PROXY=true`; see decision 38 for Render's two hops. Counters live in memory: right for one instance, which is what the free
 plan runs; several instances would need a shared store.
 
 ## 16. Demo account
@@ -368,13 +368,11 @@ connections do not support, so the direct connection string is used. The free ti
 Render sleeps after 15 idle minutes (about a minute to wake) and has no shell, so the seed runs
 once from a laptop with the same encryption key; Neon suspends its compute after 5 idle minutes.
 
-Render's documentation does not describe its `X-Forwarded-For` header. `TRUST_PROXY=true` assumes
-the client address is the header's last entry, which is unverified; the README gives a check to
-run after the first deploy. If the check shows the header can be spoofed, the fix is to inspect
-the forwarded chain Render sends and change `clientIP` to read the entry Render appends, with a
-unit test for that header shape. `TRUST_PROXY=false` is not a real fallback there: the server
-would see only the proxy's address, so all visitors would share one rate-limit budget and one
-visitor could block sign-up and sign-in for everyone.
+Render's documentation does not describe its `X-Forwarded-For` header. The first deploy assumed
+the client address was the header's last entry; the live check disproved that (decision 38).
+`TRUST_PROXY=false` is not a real fallback there: the server would see only the proxy's address,
+so all visitors would share one rate-limit budget and one visitor could block sign-up and sign-in
+for everyone.
 
 
 ## 34. Motion answers the buyer, nothing else moves
@@ -513,3 +511,32 @@ button and are spoken once.
 up the offers and adds; it stays disabled (`aria-disabled`, so focus stays on it) until done.
 Errors are shown and spoken as before.
 
+
+## 38. Client address on Render: two appending proxies
+
+The first deploy read the last `X-Forwarded-For` entry. The README check (eleven sign-ups with
+made-up values) never reached 429. Further probes on 2026-12-06, with invalid sign-up bodies so
+nothing was created, showed why: eleven attempts with the same made-up value, and eleven with no
+header, also stayed at 400, and a longer run answered 400 and 429 in no order. So the last entry
+was neither the client's value nor the visitor's address but something that changed between
+requests from one machine: the Cloudflare edge Render's proxy received the request from. Every
+`onrender.com` response carries Cloudflare headers (`server: cloudflare`, `cf-ray`), and a 2026
+write-up on Rails behind Render shows the same chain, visitor then a Cloudflare address. Render
+does not remove client-supplied entries, it only appends.
+
+The header therefore arrives as `<client-supplied…>, <visitor (Cloudflare)>, <edge (Render)>`.
+`clientIP` now counts `TRUSTED_PROXY_HOPS` entries from the right (2 on Render, 1 by default),
+reads every `X-Forwarded-For` line rather than only the first, and accepts the entry only if it
+parses as an IP address, normalised so one address is one key. If the chain is shorter than the
+hop count or that entry is not an address, the request did not pass the proxies as configured and
+the connection address is used: a shared, stricter budget, never a client-chosen one. The setting
+is validated at startup (1 to 5; a typo stops the server instead of picking a default).
+
+Considered: Cloudflare's `CF-Connecting-IP` / `True-Client-IP`. They hold the same address, but
+Render documents neither, and reading a named header needs as much trust in the path as counting
+hops; the hop count keeps one mechanism for every proxy setup (the e2e server uses 1). Not done:
+logging addresses to confirm the chain. The limiter itself answers the question from outside, and
+the README check uses only status codes. Limitation: if Render ever let requests reach the service
+without Cloudflare, the hop count would be one too high and the second entry from the right would
+be client-supplied; the README check detects this (eleven 400s) and the decision should be
+revisited then.

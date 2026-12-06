@@ -29,9 +29,9 @@ type Options struct {
 	AppOrigin string
 	// CookieSecure marks the session cookie HTTPS-only. True in production.
 	CookieSecure bool
-	// TrustProxy uses the last X-Forwarded-For entry as the client address. Set it only when a
-	// reverse proxy that appends that header sits in front of the server (as on Render).
-	TrustProxy bool
+	// ProxyHops is how many trusted reverse proxies append to X-Forwarded-For in front of the
+	// server (Render: 2, Cloudflare then Render's own). 0 ignores the header. See clientIP.
+	ProxyHops int
 	// Vault decrypts purchased key codes; Payment charges buyers. Both are required.
 	Vault   *keyvault.Vault
 	Payment payment.Provider

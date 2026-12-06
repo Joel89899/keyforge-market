@@ -33,3 +33,35 @@ func TestMigrationURLFallsBackToDatabaseURL(t *testing.T) {
 		t.Errorf("MigrationURL = %q, want DATABASE_URL when no direct string is set", c.MigrationURL)
 	}
 }
+
+func TestProxyHops(t *testing.T) {
+	cases := []struct {
+		trust, hops string
+		want        int
+		wantErr     bool
+	}{
+		{"", "", 0, false},      // no proxy trusted: the header is ignored
+		{"", "2", 0, false},     // hops mean nothing unless TRUST_PROXY=true
+		{"true", "", 1, false},  // one proxy by default
+		{"true", "2", 2, false}, // Render: Cloudflare, then Render's proxy
+		{"true", "0", 0, true},  // trusting the header with zero proxies would trust the client
+		{"true", "x", 0, true},  // typos must stop the server, not silently pick a default
+		{"true", "9", 0, true},  // no real deployment has that many appending proxies
+	}
+	for _, tc := range cases {
+		t.Setenv("KEY_ENCRYPTION_KEY", "k")
+		t.Setenv("DATABASE_URL", "postgres://app@local/db")
+		t.Setenv("TRUST_PROXY", tc.trust)
+		t.Setenv("TRUSTED_PROXY_HOPS", tc.hops)
+		c, err := Load()
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("TRUST_PROXY=%q TRUSTED_PROXY_HOPS=%q: want an error", tc.trust, tc.hops)
+			}
+			continue
+		}
+		if err != nil || c.ProxyHops != tc.want {
+			t.Errorf("TRUST_PROXY=%q TRUSTED_PROXY_HOPS=%q: ProxyHops = %d, err %v; want %d", tc.trust, tc.hops, c.ProxyHops, err, tc.want)
+		}
+	}
+}

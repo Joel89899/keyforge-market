@@ -27,3 +27,7 @@ services:
         value: "true"
       - key: TRUST_PROXY
         value: "true"
+      # Two proxies append to X-Forwarded-For before the app: Cloudflare (adds the visitor) and
+      # Render's proxy (adds the Cloudflare edge). The visitor is the 2nd entry from the right.
+      - key: TRUSTED_PROXY_HOPS
+        value: "2"

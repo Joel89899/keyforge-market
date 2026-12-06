@@ -379,3 +379,30 @@ func TestSeededDemoAccountSignsIn(t *testing.T) {
 		t.Errorf("demo user response %v", b["user"])
 	}
 }
+
+// Seam: POST /api/auth/signup behind Render (Cloudflare, then Render's proxy, both appending to
+// X-Forwarded-For). This is the README's live check run locally: one visitor who changes the
+// made-up first entry on every attempt, arriving through different Cloudflare edges, still gets
+// one budget; another visitor behind the same edges is not blocked by them.
+func TestSignupLimitBehindRenderIgnoresSpoofedEntriesAndRotatingEdges(t *testing.T) {
+	srv, _, api := newTestServer(t)
+	api.opts.ProxyHops = 2
+	const visitor, other = "198.51.100.23", "198.51.100.99"
+	attempt := func(i int, client string) response {
+		return do(t, srv, "POST", "/api/auth/signup", `{"email":"x","password":"x","display_name":"x"}`, nil,
+			func(r *http.Request) {
+				r.Header.Set("X-Forwarded-For", "10.0.0."+strconv.Itoa(i)+", "+client+", 203.0.113."+strconv.Itoa(i%3))
+			})
+	}
+	for i := 1; i <= 10; i++ {
+		if r := attempt(i, visitor); r.Status != http.StatusBadRequest {
+			t.Fatalf("attempt %d: status %d %s, want 400 (invalid fields, limit not reached)", i, r.Status, r.Body)
+		}
+	}
+	if r := attempt(11, visitor); r.Status != http.StatusTooManyRequests {
+		t.Fatalf("11th attempt with a new made-up entry: status %d, want 429", r.Status)
+	}
+	if r := attempt(12, other); r.Status != http.StatusBadRequest {
+		t.Fatalf("another visitor: status %d, want 400 (own budget)", r.Status)
+	}
+}
