@@ -25,6 +25,14 @@ var (
 	ErrEmailTaken         = errors.New("auth: email already registered")
 	ErrInvalidCredentials = errors.New("auth: invalid email or password")
 	ErrNoSession          = errors.New("auth: no valid session")
+
+	// ErrLinkRequired: an account with this email exists but is not linked to this identity.
+	// It is never linked automatically; the owner signs in with the password and links.
+	ErrLinkRequired = errors.New("auth: email belongs to an account not linked to this identity")
+	// ErrIdentityTaken: the identity is already linked to a different account.
+	ErrIdentityTaken = errors.New("auth: identity linked to another account")
+	// ErrAlreadyLinked: the account already has a different identity from this provider.
+	ErrAlreadyLinked = errors.New("auth: account already linked to another identity of this provider")
 )
 
 type User struct {
@@ -111,7 +119,9 @@ var dummyHash = func() string {
 func (s *Service) LogIn(ctx context.Context, email, password string) (User, error) {
 	var u User
 	var hash string
-	err := s.db.QueryRow(ctx, `SELECT id, email, display_name, created_at, password_hash
+	// COALESCE: accounts created through Google have no password (NULL) and must fail here
+	// exactly like a wrong password.
+	err := s.db.QueryRow(ctx, `SELECT id, email, display_name, created_at, COALESCE(password_hash, '')
 		FROM users WHERE lower(email) = $1`, NormalizeEmail(email)).
 		Scan(&u.ID, &u.Email, &u.DisplayName, &u.CreatedAt, &hash)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -120,6 +130,10 @@ func (s *Service) LogIn(ctx context.Context, email, password string) (User, erro
 	}
 	if err != nil {
 		return User{}, err
+	}
+	if hash == "" {
+		_, _ = VerifyPassword(password, dummyHash)
+		return User{}, ErrInvalidCredentials
 	}
 	ok, err := VerifyPassword(password, hash)
 	if err != nil {

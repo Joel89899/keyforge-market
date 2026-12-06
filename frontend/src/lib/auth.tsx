@@ -37,15 +37,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return r.user
   }, [])
 
+  const signInWithGoogle = useCallback(async (idToken: string) => {
+    const r = await postJSON<{ user: User }>('/api/auth/google', { id_token: idToken })
+    setState({ status: 'user', user: r.user })
+    return r.user
+  }, [])
+
+  const linkGoogle = useCallback(async (idToken: string) => {
+    await postJSON('/api/auth/google/link', { id_token: idToken })
+  }, [])
+
+  const [pendingGoogle, setPendingGoogle] = useState<string | null>(null)
+
   const signOut = useCallback(async () => {
     try {
       await postJSON('/api/auth/logout', {})
     } finally {
+      setPendingGoogle(null)
       setState({ status: 'guest' })
     }
   }, [])
 
   const sessionEnded = useCallback(() => setState({ status: 'guest' }), [])
 
-  return <AuthContext value={{ state, signIn, signUp, signOut, sessionEnded }}>{children}</AuthContext>
+  return <AuthContext value={{ state, signIn, signUp, signInWithGoogle, linkGoogle, pendingGoogle, setPendingGoogle, signOut, sessionEnded }}>{children}</AuthContext>
 }

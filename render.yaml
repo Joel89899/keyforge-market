@@ -31,3 +31,9 @@ services:
       # Render's proxy (adds the Cloudflare edge). The visitor is the 2nd entry from the right.
       - key: TRUSTED_PROXY_HOPS
         value: "2"
+      # Optional Google sign-in (README, Google sign-in). Public Firebase web config, not secrets;
+      # leave both empty to keep it off.
+      - key: FIREBASE_PROJECT_ID
+        sync: false
+      - key: FIREBASE_API_KEY
+        sync: false

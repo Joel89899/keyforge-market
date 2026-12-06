@@ -19,6 +19,7 @@ import (
 
 	"keyforge/internal/config"
 	"keyforge/internal/db"
+	"keyforge/internal/firebaseauth"
 	"keyforge/internal/httpapi"
 	"keyforge/internal/keyvault"
 	"keyforge/internal/payment"
@@ -67,11 +68,19 @@ func run() error {
 	}
 	defer pool.Close()
 
+	var google *httpapi.GoogleSignIn
+	if f := cfg.Firebase; f != nil {
+		google = &httpapi.GoogleSignIn{
+			Web:      httpapi.FirebaseWebConfig{APIKey: f.APIKey, AuthDomain: f.AuthDomain, ProjectID: f.ProjectID},
+			Verifier: firebaseauth.New(f.ProjectID),
+		}
+	}
+
 	srv := &http.Server{
 		Addr: net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler: httpapi.New(pool, httpapi.Options{
 			AppOrigin: cfg.AppOrigin, CookieSecure: cfg.CookieSecure, ProxyHops: cfg.ProxyHops,
-			Vault: vault, Payment: payment.Simulated{}, Static: static,
+			Vault: vault, Payment: payment.Simulated{}, Static: static, Google: google,
 		}).Routes(),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -81,7 +90,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "addr", srv.Addr, "serving_app", static != nil)
+		slog.Info("listening", "addr", srv.Addr, "serving_app", static != nil, "google_sign_in", google != nil)
 		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errCh <- err
 		}

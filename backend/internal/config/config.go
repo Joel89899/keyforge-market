@@ -4,20 +4,59 @@ package config
 import (
 	"errors"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
 
 type Config struct {
-	Host             string // interface to listen on; empty means all (needed in containers)
-	Port             string // HTTP port to listen on
-	DatabaseURL      string // Postgres connection string for app traffic (Neon: the pooled one)
-	MigrationURL     string // for migrations and the seed: DATABASE_URL_UNPOOLED if set, else DatabaseURL
-	KeyEncryptionKey string // base64 32-byte key that encrypts digital key codes at rest
-	AppOrigin        string // browser origin allowed to send state-changing requests
-	CookieSecure     bool   // HTTPS-only session cookie
-	ProxyHops        int    // trusted proxies appending X-Forwarded-For (0: ignore the header)
-	StaticDir        string // built frontend to serve outside /api (empty: API only, as in development)
+	Host             string    // interface to listen on; empty means all (needed in containers)
+	Port             string    // HTTP port to listen on
+	DatabaseURL      string    // Postgres connection string for app traffic (Neon: the pooled one)
+	MigrationURL     string    // for migrations and the seed: DATABASE_URL_UNPOOLED if set, else DatabaseURL
+	KeyEncryptionKey string    // base64 32-byte key that encrypts digital key codes at rest
+	AppOrigin        string    // browser origin allowed to send state-changing requests
+	CookieSecure     bool      // HTTPS-only session cookie
+	ProxyHops        int       // trusted proxies appending X-Forwarded-For (0: ignore the header)
+	StaticDir        string    // built frontend to serve outside /api (empty: API only, as in development)
+	Firebase         *Firebase // Google sign-in through Firebase Authentication; nil: off
+}
+
+// Firebase is the public web configuration of a Firebase project (none of it is secret).
+type Firebase struct {
+	ProjectID  string
+	APIKey     string
+	AuthDomain string
+}
+
+var (
+	firebaseProjectID = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
+	firebaseAPIKey    = regexp.MustCompile(`^[A-Za-z0-9_-]{20,100}$`)
+	hostname          = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+)
+
+// loadFirebase reads FIREBASE_PROJECT_ID and FIREBASE_API_KEY (both, or neither) and the optional
+// FIREBASE_AUTH_DOMAIN (default <project>.firebaseapp.com). The values end up in the page's
+// Content-Security-Policy and the token issuer check, so they must match the exact formats.
+func loadFirebase() (*Firebase, error) {
+	f := Firebase{ProjectID: os.Getenv("FIREBASE_PROJECT_ID"), APIKey: os.Getenv("FIREBASE_API_KEY"),
+		AuthDomain: os.Getenv("FIREBASE_AUTH_DOMAIN")}
+	if f.ProjectID == "" && f.APIKey == "" {
+		return nil, nil
+	}
+	if !firebaseProjectID.MatchString(f.ProjectID) {
+		return nil, errors.New("FIREBASE_PROJECT_ID must be a Firebase project ID (set it together with FIREBASE_API_KEY)")
+	}
+	if !firebaseAPIKey.MatchString(f.APIKey) {
+		return nil, errors.New("FIREBASE_API_KEY must be the project's web API key (set it together with FIREBASE_PROJECT_ID)")
+	}
+	if f.AuthDomain == "" {
+		f.AuthDomain = f.ProjectID + ".firebaseapp.com"
+	}
+	if !hostname.MatchString(f.AuthDomain) {
+		return nil, errors.New("FIREBASE_AUTH_DOMAIN must be a host name such as <project>.firebaseapp.com")
+	}
+	return &f, nil
 }
 
 // Load reads the environment. DATABASE_URL and KEY_ENCRYPTION_KEY are required; DATABASE_URL_UNPOOLED
@@ -53,6 +92,11 @@ func Load() (Config, error) {
 		}
 		c.ProxyHops = hops
 	}
+	fb, err := loadFirebase()
+	if err != nil {
+		return c, err
+	}
+	c.Firebase = fb
 	if c.KeyEncryptionKey == "" {
 		return c, errors.New("KEY_ENCRYPTION_KEY is not set (generate one with: openssl rand -base64 32)")
 	}

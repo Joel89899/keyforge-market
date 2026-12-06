@@ -27,8 +27,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 		}
 		return n
 	}
-	if got := tables(); got != 12 {
-		t.Fatalf("after first up: %d tables, want 12", got)
+	if got := tables(); got != 13 {
+		t.Fatalf("after first up: %d tables, want 13", got)
 	}
 	if err := db.Reset(ctx, url); err != nil {
 		t.Fatal(err)
@@ -39,8 +39,8 @@ func TestMigrationsUpDownUp(t *testing.T) {
 	if err := db.Migrate(ctx, url); err != nil {
 		t.Fatal(err)
 	}
-	if got := tables(); got != 12 {
-		t.Fatalf("after second up: %d tables, want 12", got)
+	if got := tables(); got != 13 {
+		t.Fatalf("after second up: %d tables, want 13", got)
 	}
 }
 

@@ -1,6 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
 import { Field } from '../components/Field'
+import { GoogleButton } from '../components/GoogleButton'
 import { ApiError } from '../lib/api'
 import { useAuth } from '../lib/useAuth'
 import { safeReturnPath } from '../lib/returnPath'
@@ -65,6 +66,7 @@ export function SignUp() {
         <button type="submit" className="button button-primary button-block" disabled={busy}>
           {busy ? 'Creating your account' : 'Create account'}
         </button>
+        <GoogleButton next={next} onLinkRequired={() => navigate(`/signin${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`)} />
       </form>
       <div className="auth-aside">
         <p>Already have an account? <Link to={`/signin${next !== '/' ? `?next=${encodeURIComponent(next)}` : ''}`}>Sign in</Link></p>

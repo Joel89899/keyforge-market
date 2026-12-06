@@ -114,6 +114,44 @@ Sign in with **demo@example.com** / **keyforge-demo-2027** to try checkout witho
 It is an ordinary account with fake details and no special rights; anyone can use it, so do not
 store anything private there. You can also sign up with any address (no email is ever sent).
 
+## Google sign-in (optional, off by default)
+
+"Continue with Google" uses Firebase Authentication on its no-cost Spark plan (no card; 50,000
+monthly active users). Firebase only proves which Google account the visitor holds. The Go API
+checks the Firebase ID token itself (signature against Google's published keys, project, issuer,
+times, Google provider, verified email, sign-in in the last 10 minutes), then signs the visitor
+in with its own session cookie, as for a password sign-in. Accounts, orders and sessions stay in
+this app's database (decision 39).
+
+- A Google account is matched by its Firebase uid, never by email. A first sign-in creates an
+  account without a password.
+- If the Google email already belongs to a password account, nothing is linked. The visitor is
+  asked for that account's password; after signing in, Google is connected to it. Linking needs a
+  session started within 10 minutes and the same verified email.
+- With no Firebase settings, the API reports Google as off and the sign-in pages show no Google
+  button. The demo account and email/password sign-in work as before either way.
+
+To turn it on (all values are public web configuration, not secrets; no service account is needed):
+
+1. In the [Firebase console](https://console.firebase.google.com), choose **Create a project**
+   (Google Analytics is not needed). New projects are on the Spark plan; do not upgrade.
+2. **Project settings** (gear icon) > **General** > **Your apps** > **Add app** > **Web** (`</>`).
+   Give it a nickname, leave Firebase Hosting unticked, and register it. Note `apiKey`,
+   `authDomain` and `projectId` from the `firebaseConfig` shown.
+3. **Build** > **Authentication** > **Get started** > **Sign-in method** > **Add new provider** >
+   **Google**: enable it, choose the project support email, **Save**.
+4. **Authentication** > **Settings** > **Authorized domains** > **Add domain**: the Render host,
+   for example `keyforge-market.onrender.com` (no `https://`). `localhost` is there already, for
+   trying it locally.
+5. In Render, open the service > **Environment** and add `FIREBASE_PROJECT_ID` (the `projectId`)
+   and `FIREBASE_API_KEY` (the `apiKey`). Add `FIREBASE_AUTH_DOMAIN` only if the `authDomain` is
+   not `<projectId>.firebaseapp.com`. Save and redeploy. The server refuses to start if only one
+   of the first two is set or a value has the wrong format.
+6. Locally, put the same three lines in `.env` and restart the API.
+
+Firebase also keeps its own record of each Google user (uid, email, name) in that Firebase
+project, under Google's terms.
+
 ## API
 
 | Method | Path | Purpose |
@@ -128,6 +166,9 @@ store anything private there. You can also sign up with any address (no email is
 | POST | `/api/auth/login` | `{email, password}`; sets the `kf_session` cookie |
 | POST | `/api/auth/logout` | Ends the session (204) |
 | GET | `/api/auth/me` | The signed-in user, or 401 |
+| GET | `/api/auth/providers` | `{google: {apiKey, authDomain, projectId}}` when Google sign-in is configured, else `{google: null}` |
+| POST | `/api/auth/google` | `{id_token}` (Firebase ID token); signs in (200) or creates the account (201); 409 `link_required` if the email has a password account |
+| POST | `/api/auth/google/link` | `{id_token}`; signed in, session under 10 minutes old, same email; connects Google to the account |
 | POST | `/api/cart/quote` | `{items: [{offer_id, quantity}]}`; prices and stock per line from the server (no sign-in needed) |
 | POST | `/api/orders` | Checkout. Header `Idempotency-Key`; body `{items, card: {number, exp_month, exp_year, cvc}}`. 201 paid, 200 replay, 402 declined, 409 out of stock, 422 key reused for another cart |
 | GET | `/api/orders` | The signed-in buyer's orders, newest first (key ids, never codes) |
@@ -146,7 +187,8 @@ interfaces), `APP_ORIGIN` (`http://localhost:5173`), `STATIC_DIR` (the built fro
 development, `/app/dist` in the image), `COOKIE_SECURE` (`true` in production),
 `TRUST_PROXY` (`true` only behind proxies that append to `X-Forwarded-For`, such as Render's; never on a
 server clients reach directly, since they could then choose their own address for rate limits),
-`TRUSTED_PROXY_HOPS` (how many such proxies; default 1, `2` on Render, where Cloudflare and then
+`FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` (optional Google sign-in, see
+above; all empty means off), `TRUSTED_PROXY_HOPS` (how many such proxies; default 1, `2` on Render, where Cloudflare and then
 Render's proxy each append an address; the server refuses to start on any value outside 1 to 5). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
 ## Known limitations
@@ -154,6 +196,11 @@ Render's proxy each append an address; the server refuses to start on any value 
 - Payments are simulated: only the two test card numbers are accepted, nothing is charged, and
   only the last four digits are stored.
 - No email verification, password reset or account deletion; sessions last 7 days or until sign-out.
+- Google sign-in: Google can only be connected through the sign-in page's "already exists" step
+  (there is no account settings page to connect or disconnect it), and an account created
+  through Google cannot add a password. The popup flow is used (no redirect), so a browser that
+  blocks pop-ups shows a message asking to allow them. If a connect attempt is interrupted (page
+  reload), the visitor simply chooses Google again.
 - Rate limits live in memory, which suits one server instance; several instances would need a
   shared store (decision 15).
 - The demo account is shared by every reviewer, and stock is finite. If keys run out, reseed with

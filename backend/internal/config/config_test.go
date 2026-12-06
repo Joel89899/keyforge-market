@@ -65,3 +65,47 @@ func TestProxyHops(t *testing.T) {
 		}
 	}
 }
+
+func TestFirebaseSettings(t *testing.T) {
+	base := func() {
+		t.Setenv("KEY_ENCRYPTION_KEY", "k")
+		t.Setenv("DATABASE_URL", "postgres://app@local/db")
+		t.Setenv("FIREBASE_PROJECT_ID", "")
+		t.Setenv("FIREBASE_API_KEY", "")
+		t.Setenv("FIREBASE_AUTH_DOMAIN", "")
+	}
+	base()
+	if c, err := Load(); err != nil || c.Firebase != nil {
+		t.Fatalf("nothing set: Firebase = %+v, err %v; want off", c.Firebase, err)
+	}
+
+	base()
+	t.Setenv("FIREBASE_PROJECT_ID", "keyforge-market-1a2b")
+	t.Setenv("FIREBASE_API_KEY", "AIzaSyD-not_a_real_key_0123456789abcd")
+	c, err := Load()
+	if err != nil || c.Firebase == nil {
+		t.Fatalf("project and key set: %+v %v", c.Firebase, err)
+	}
+	if c.Firebase.AuthDomain != "keyforge-market-1a2b.firebaseapp.com" {
+		t.Errorf("default auth domain %q", c.Firebase.AuthDomain)
+	}
+
+	bad := map[string][2]string{
+		"only the project":         {"FIREBASE_API_KEY", ""},
+		"only the key":             {"FIREBASE_PROJECT_ID", ""},
+		"project with a space":     {"FIREBASE_PROJECT_ID", "keyforge market"},
+		"project injecting policy": {"FIREBASE_PROJECT_ID", "x; script-src *"},
+		"key with a quote":         {"FIREBASE_API_KEY", "AIza'abc"},
+		"auth domain with a path":  {"FIREBASE_AUTH_DOMAIN", "evil.example/x"},
+		"auth domain with policy":  {"FIREBASE_AUTH_DOMAIN", "a.example; script-src *"},
+	}
+	for name, kv := range bad {
+		base()
+		t.Setenv("FIREBASE_PROJECT_ID", "keyforge-market-1a2b")
+		t.Setenv("FIREBASE_API_KEY", "AIzaSyD-not_a_real_key_0123456789abcd")
+		t.Setenv(kv[0], kv[1])
+		if _, err := Load(); err == nil {
+			t.Errorf("%s: want an error", name)
+		}
+	}
+}

@@ -32,6 +32,8 @@ type Options struct {
 	// ProxyHops is how many trusted reverse proxies append to X-Forwarded-For in front of the
 	// server (Render: 2, Cloudflare then Render's own). 0 ignores the header. See clientIP.
 	ProxyHops int
+	// Google turns on "Continue with Google" through Firebase Authentication. Nil: off.
+	Google *GoogleSignIn
 	// Vault decrypts purchased key codes; Payment charges buyers. Both are required.
 	Vault   *keyvault.Vault
 	Payment payment.Provider
@@ -88,6 +90,9 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("POST /api/auth/login", s.logIn)
 	mux.HandleFunc("POST /api/auth/logout", s.logOut)
 	mux.HandleFunc("GET /api/auth/me", s.requireUser(s.me))
+	mux.HandleFunc("GET /api/auth/providers", s.providers)
+	mux.HandleFunc("POST /api/auth/google", s.googleSignIn)
+	mux.HandleFunc("POST /api/auth/google/link", s.requireUser(s.linkGoogle))
 
 	mux.HandleFunc("POST /api/cart/quote", s.cartQuote)
 	mux.HandleFunc("POST /api/orders", s.requireUser(s.placeOrder))
@@ -101,7 +106,7 @@ func (s *Server) Routes() http.Handler {
 	if s.opts.Static != nil {
 		// "/" rather than "GET /": the method is checked inside, and "GET /" would conflict with
 		// the "/api/" catch-all above in Go's router.
-		mux.HandleFunc("/", appHandler(s.opts.Static))
+		mux.HandleFunc("/", appHandler(s.opts.Static, pagePolicy(s.opts.Google)))
 	}
 	return s.withMiddleware(mux)
 }

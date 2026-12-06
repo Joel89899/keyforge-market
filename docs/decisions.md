@@ -540,3 +540,47 @@ the README check uses only status codes. Limitation: if Render ever let requests
 without Cloudflare, the hop count would be one too high and the second entry from the right would
 be client-supplied; the README check detects this (eleven 400s) and the decision should be
 revisited then.
+
+
+## 39. Google sign-in: Firebase proves identity, the Go API keeps accounts
+
+Firebase Authentication's Spark plan includes Google sign-in at no cost (50,000 monthly active
+users, no card), so it was a real improvement that fits the free hosting. Replacing the app's
+accounts with Firebase was not considered: orders, key ownership, sessions and rate limits all
+key on the app's own users, and a second source of truth for "who is signed in" would split
+authorization. Firebase is used for one thing only, proving which Google account the visitor
+controls, and the result ends in the existing session cookie.
+
+Token checks are done with the standard library instead of the Admin SDK (no service account, so
+no credential to store): RS256 only (no `none`, no HMAC), a `kid` from Google's published
+certificates (cached for the `max-age` Google sends; an unknown `kid` refetches at most once a
+minute), `aud` and `iss` for this project, a non-empty uid, `exp`/`iat` with one minute of skew,
+provider `google.com`, a verified email, and `auth_time` within 10 minutes, because the token is
+exchanged right after the popup closes. The browser SDK uses in-memory persistence and signs out
+of Firebase at once, so Firebase holds no session in the browser.
+
+Identities live in `user_identities (provider, subject)`, the Firebase uid, never the email:
+Google emails can change. Email collisions are never resolved automatically. A Google sign-in
+whose verified email already has a password account gets 409 `link_required` and no session; the
+token waits in memory (not storage, not the URL), the visitor enters that account's password, and
+only then `POST /api/auth/google/link` connects it. Linking also requires a session less than 10
+minutes old and the same email, so a session left open on a shared computer cannot be used later
+to attach another person's Google account. One Google account maps to one app account and vice
+versa. Accounts created through Google have no password (`password_hash` NULL); password sign-in
+treats them exactly like a wrong password, including the timing.
+
+The button exists only when the API reports a configuration (`GET /api/auth/providers`), so a
+deployment without Firebase settings shows no Google option. The page's Content-Security-Policy
+widens only then, and only for what the popup flow loads: `https://apis.google.com` scripts, a
+frame from the project's auth domain, and the two Firebase Auth APIs. The configuration values are
+format-checked at startup because they end up in that policy. The Firebase SDK is a separate
+chunk loaded on click.
+
+Tested: the verifier against real RS256 tokens signed by a test key and served like Google's
+certificate endpoint (23 refusal and caching cases); the HTTP flows against the database with a
+stand-in verifier (new account, repeat sign-in after an email change, collision, link rules,
+order ownership after linking, refusals, rate limit, CSRF); the pages in Playwright with the
+popup replaced by a development-only hook that production builds do not contain. Not tested here:
+the real Google popup, which needs a Firebase project (README steps). The CSP sources follow the
+Firebase SDK's popup flow; a violation would show in the browser console during that first live
+check.

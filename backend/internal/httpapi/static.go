@@ -14,12 +14,25 @@ import (
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
 	"font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 
+// pagePolicy is contentSecurityPolicy, widened only when Google sign-in is on, and only by what the
+// Firebase popup flow loads: Google's API script loader, a hidden frame from the project's auth
+// domain, and the Firebase Auth endpoints that turn the Google answer into an ID token.
+func pagePolicy(g *GoogleSignIn) string {
+	if g == nil {
+		return contentSecurityPolicy
+	}
+	return "default-src 'self'; script-src 'self' https://apis.google.com; style-src 'self'; img-src 'self' data:; " +
+		"font-src 'self'; frame-src https://" + g.Web.AuthDomain + "; " +
+		"connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; " +
+		"object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+}
+
 // appHandler serves the built React app (frontend/dist) from the same origin as the API
 // (decision 2). Files are served as they are; any other path without a file extension is an app
 // route (/product/x, /orders/y) and gets index.html, so React Router can render it. A missing
 // path that looks like a file (/assets/old.js) is a 404, never HTML, and directories are never
 // listed.
-func appHandler(static fs.FS) http.HandlerFunc {
+func appHandler(static fs.FS, csp string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -28,7 +41,7 @@ func appHandler(static fs.FS) http.HandlerFunc {
 		}
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "" || name == "index.html" {
-			serveIndex(w, r, static)
+			serveIndex(w, r, static, csp)
 			return
 		}
 		info, err := fs.Stat(static, name)
@@ -44,14 +57,14 @@ func appHandler(static fs.FS) http.HandlerFunc {
 		case (err == nil && info.IsDir()) || strings.Contains(path.Base(name), "."):
 			http.NotFound(w, r)
 		case errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrInvalid):
-			serveIndex(w, r, static)
+			serveIndex(w, r, static, csp)
 		default:
 			internalError(w, r, err)
 		}
 	}
 }
 
-func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS) {
+func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS, csp string) {
 	page, err := fs.ReadFile(static, "index.html")
 	if err != nil {
 		internalError(w, r, err)
@@ -60,7 +73,7 @@ func serveIndex(w http.ResponseWriter, r *http.Request, static fs.FS) {
 	h := w.Header()
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-cache") // always revalidate, so a new release is picked up at once
-	h.Set("Content-Security-Policy", contentSecurityPolicy)
+	h.Set("Content-Security-Policy", csp)
 	w.WriteHeader(http.StatusOK)
 	if r.Method != http.MethodHead {
 		_, _ = w.Write(page)

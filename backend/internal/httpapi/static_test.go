@@ -104,3 +104,29 @@ func TestWithoutAStaticDirectoryOnlyTheAPIIsServed(t *testing.T) {
 		t.Fatalf("GET / without a built app: status %d, want 404", w.Code)
 	}
 }
+
+// The page policy stays 'self'-only unless Google sign-in is on; then it allows exactly what the
+// Firebase popup needs: Google's script loader, a frame from the project's auth domain and the two
+// Firebase Auth APIs. Nothing else (no inline scripts, no other hosts).
+func TestContentSecurityPolicyOpensOnlyForGoogleSignIn(t *testing.T) {
+	off := serve(t, New(nil, Options{Static: builtApp()}).Routes(), http.MethodGet, "/").Header().Get("Content-Security-Policy")
+	if off != contentSecurityPolicy || strings.Contains(off, "google") || strings.Contains(off, "frame-src") {
+		t.Fatalf("policy without Google: %q", off)
+	}
+
+	on := serve(t, New(nil, Options{Static: builtApp(), Google: &GoogleSignIn{Web: googleWeb}}).Routes(), http.MethodGet, "/").
+		Header().Get("Content-Security-Policy")
+	for _, want := range []string{
+		"script-src 'self' https://apis.google.com;",
+		"frame-src https://keyforge-test.firebaseapp.com;",
+		"connect-src 'self' https://identitytoolkit.googleapis.com https://securetoken.googleapis.com;",
+		"object-src 'none'", "frame-ancestors 'none'", "base-uri 'self'",
+	} {
+		if !strings.Contains(on, want) {
+			t.Errorf("policy with Google lacks %q:\n%s", want, on)
+		}
+	}
+	if strings.Contains(on, "unsafe") || strings.Contains(on, "*") {
+		t.Errorf("policy with Google is too wide: %s", on)
+	}
+}
