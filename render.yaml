@@ -26,8 +26,9 @@ services:
       - key: COOKIE_SECURE
         value: "true"
       # The client address for rate limits: Cloudflare sets CF-Connecting-IP on all public traffic
-      # to a Render web service and refuses requests that already carry it (decision 41). Do not
-      # also set TRUST_PROXY or TRUSTED_PROXY_HOPS: the server refuses to start with both.
+      # to a Render web service and refuses requests that already carry it (decision 41). An older
+      # service may still have TRUST_PROXY and TRUSTED_PROXY_HOPS: they are ignored while this is
+      # set (with a startup warning) and should be deleted in the dashboard (README, Deployment).
       - key: CLIENT_IP_HEADER
         value: CF-Connecting-IP
       # Optional Google sign-in (README, Google sign-in). Public Firebase web config, not secrets;

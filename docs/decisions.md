@@ -679,10 +679,18 @@ Remaining paths, and why they do not open a bypass:
   IP address, the server uses the connection address, which is the proxy's. Such requests share one
   strict budget, so dropping the header cannot be used to escape the limit.
 
-`CLIENT_IP_HEADER=CF-Connecting-IP` turns this on, and no other value is accepted. Setting it next to
-`TRUST_PROXY` stops the server, so a leftover setting cannot quietly pick the other source. The
-`X-Forwarded-For` mode stays for hosts with documented appending proxies; the e2e server uses it
-with 1.
+`CLIENT_IP_HEADER=CF-Connecting-IP` turns this on, and no other value is accepted (any other value
+stops the server). Rollout on Render decides what happens when it meets the old settings. Render
+keeps variables that `render.yaml` no longer lists, Blueprint sync may add the new one on push, and
+the docs do not say which saved variables a free instance uses when it wakes. Refusing to start
+when both were present would make the result depend on the order of these steps: a deploy that
+fails, or a variable arriving before the code that reads it. So the new header takes precedence.
+`TRUST_PROXY` and `TRUSTED_PROXY_HOPS` are then ignored, even an invalid hop count, and a
+`config warning` names them (variable names only, no values) at every start until they are
+deleted. Older code ignores `CLIENT_IP_HEADER`, so in every order of steps the service runs with
+the old source or the new one, never neither. README "Moving an existing service" gives the
+sequence. The `X-Forwarded-For` mode stays for hosts with documented appending proxies; the e2e
+server uses it with 1.
 
 Observability without addresses: the startup line names the source (`client_address=...`). The
 first request that falls back writes one `client_address_fallback` line per process, with only

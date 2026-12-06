@@ -38,6 +38,9 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	for _, w := range cfg.Warnings {
+		slog.Warn("config", "warning", w)
+	}
 
 	// Fail at startup, not at the first key reveal, if the encryption key is malformed.
 	vault, err := keyvault.New(cfg.KeyEncryptionKey)

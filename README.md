@@ -216,8 +216,8 @@ development, `/app/dist` in the image), `COOKIE_SECURE` (`true` in production),
 `CLIENT_IP_HEADER` (`CF-Connecting-IP` on Render, where Cloudflare sets it; empty: the connection
 address; any other value stops the server), `TRUST_PROXY` and `TRUSTED_PROXY_HOPS` (only for a
 host with its own documented reverse proxies that append to `X-Forwarded-For`: `TRUST_PROXY=true`
-and the number of such proxies, 1 to 5, default 1; never together with `CLIENT_IP_HEADER`, and
-never on a server clients reach directly, since they could then choose their own address for rate
+and the number of such proxies, 1 to 5, default 1; ignored with a startup warning when
+`CLIENT_IP_HEADER` is set, and never on a server clients reach directly, since they could then choose their own address for rate
 limits), `FIREBASE_PROJECT_ID`, `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN` (optional Google
 sign-in, see above; all empty means off). Design decisions are in [docs/decisions.md](docs/decisions.md).
 
@@ -299,10 +299,27 @@ it is lost, the purchased and unsold keys can no longer be read.
    `APP_ORIGIN` (the service URL, e.g. `https://keyforge-market.onrender.com`, no trailing slash;
    if the URL is not known yet, set it after the first deploy and redeploy). `COOKIE_SECURE`,
    `CLIENT_IP_HEADER` (`CF-Connecting-IP`) are already in the file. A service created from an
-   older version of the file may still have `TRUST_PROXY` and `TRUSTED_PROXY_HOPS`: delete both
-   (the server refuses to start while either is set next to `CLIENT_IP_HEADER`).
+   older version of the file has `TRUST_PROXY` and `TRUSTED_PROXY_HOPS` instead: see "Moving an
+   existing service to `CF-Connecting-IP`" below.
 3. Do not set `PORT`: Render sets it (10000) and the server listens on it. `STATIC_DIR` is set in
    the image.
+
+#### Moving an existing service to `CF-Connecting-IP`
+
+A service set up before decision 41 has `TRUST_PROXY=true` and `TRUSTED_PROXY_HOPS=2`. Render
+keeps variables that `render.yaml` no longer lists, so they must be removed by hand. Each step below
+leaves the service in a working state: older code ignores `CLIENT_IP_HEADER`, and newer code
+ignores the old pair whenever `CLIENT_IP_HEADER` is set.
+
+1. Before pushing the new code: **Environment**, add `CLIENT_IP_HEADER` = `CF-Connecting-IP`, and
+   choose **Save only**. The running version does not read it.
+2. Push. The automatic deploy starts with `CLIENT_IP_HEADER` set. In **Logs**, the startup lines
+   read `WARN config warning="CLIENT_IP_HEADER is set, so TRUST_PROXY and TRUSTED_PROXY_HOPS are
+   ignored; remove them"` and `listening ... client_address=CF-Connecting-IP`. If Blueprint sync
+   is on, it adds the same variable; nothing changes.
+3. **Environment**: delete `TRUST_PROXY` and `TRUSTED_PROXY_HOPS`, then **Save and deploy**. The
+   new startup shows `client_address=CF-Connecting-IP` and no warning.
+4. Run the check in section 5, step 3.
 
 `APP_ORIGIN` must match the public origin exactly: every POST (sign-in, checkout) is refused
 unless the browser's `Origin` header equals it.
@@ -339,7 +356,7 @@ The seed applies the migrations itself, so it can run before or after the first 
 
    a. In the service's **Environment**: `CLIENT_IP_HEADER` is `CF-Connecting-IP`, and there is no
       `TRUST_PROXY` or `TRUSTED_PROXY_HOPS`. In **Logs**, the latest startup line reads
-      `listening ... client_address=CF-Connecting-IP`.
+      `listening ... client_address=CF-Connecting-IP`, with no `config warning` line before it.
    b. Cloudflare refuses a client-supplied header (no sign-up involved):
 
       ```bash

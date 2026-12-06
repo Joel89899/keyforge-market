@@ -67,37 +67,49 @@ func TestProxyHops(t *testing.T) {
 }
 
 func TestClientIPHeader(t *testing.T) {
+	const legacyWarning = "CLIENT_IP_HEADER is set, so TRUST_PROXY and TRUSTED_PROXY_HOPS are ignored; remove them"
 	cases := []struct {
-		header, trust string
-		hops          string
-		want          string
-		wantErr       bool
+		name               string
+		header, trust, hop string
+		want               string
+		wantWarning        bool
+		wantErr            bool
 	}{
-		{"", "", "", "", false},
-		{"CF-Connecting-IP", "", "", "CF-Connecting-IP", false},
-		{" cf-connecting-ip ", "", "", "CF-Connecting-IP", false}, // header names are case-insensitive
-		{"X-Forwarded-For", "", "", "", true},                     // client-extendable: never a single trusted value
-		{"X-Real-IP", "", "", "", true},                           // not set by this deployment's edge
-		{"CF-Connecting-IP", "true", "", "", true},                // two sources would be ambiguous
-		{"CF-Connecting-IP", "false", "", "", true},               // a leftover TRUST_PROXY must be removed
-		{"CF-Connecting-IP", "", "2", "", true},                   // and a leftover hop count too
+		{"off", "", "", "", "", false, false},
+		{"Render", "CF-Connecting-IP", "", "", "CF-Connecting-IP", false, false},
+		{"header names are case-insensitive", " cf-connecting-ip ", "", "", "CF-Connecting-IP", false, false},
+		{"client-extendable header refused", "X-Forwarded-For", "", "", "", false, true},
+		{"header this edge does not set refused", "X-Real-IP", "", "", "", false, true},
+		{"an invalid header is refused even with legacy settings", "X-Real-IP", "true", "2", "", false, true},
+		// Rollout on Render: the old TRUST_PROXY/TRUSTED_PROXY_HOPS may still be set when the new
+		// variable arrives. The header wins, the old pair is ignored, and the start log says so.
+		{"stale legacy pair", "CF-Connecting-IP", "true", "2", "CF-Connecting-IP", true, false},
+		{"stale TRUST_PROXY only", "CF-Connecting-IP", "true", "", "CF-Connecting-IP", true, false},
+		{"stale hop count only", "CF-Connecting-IP", "", "2", "CF-Connecting-IP", true, false},
+		{"stale invalid hop count", "CF-Connecting-IP", "true", "x", "CF-Connecting-IP", true, false},
 	}
 	for _, tc := range cases {
-		t.Setenv("KEY_ENCRYPTION_KEY", "k")
-		t.Setenv("DATABASE_URL", "postgres://app@local/db")
-		t.Setenv("CLIENT_IP_HEADER", tc.header)
-		t.Setenv("TRUST_PROXY", tc.trust)
-		t.Setenv("TRUSTED_PROXY_HOPS", tc.hops)
-		c, err := Load()
-		if tc.wantErr {
-			if err == nil {
-				t.Errorf("CLIENT_IP_HEADER=%q TRUST_PROXY=%q TRUSTED_PROXY_HOPS=%q: want an error", tc.header, tc.trust, tc.hops)
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KEY_ENCRYPTION_KEY", "k")
+			t.Setenv("DATABASE_URL", "postgres://app@local/db")
+			t.Setenv("CLIENT_IP_HEADER", tc.header)
+			t.Setenv("TRUST_PROXY", tc.trust)
+			t.Setenv("TRUSTED_PROXY_HOPS", tc.hop)
+			c, err := Load()
+			if tc.wantErr {
+				if err == nil {
+					t.Fatal("want an error")
+				}
+				return
 			}
-			continue
-		}
-		if err != nil || c.ClientIPHeader != tc.want || c.ProxyHops != 0 {
-			t.Errorf("CLIENT_IP_HEADER=%q: got %q hops %d err %v, want %q", tc.header, c.ClientIPHeader, c.ProxyHops, err, tc.want)
-		}
+			if err != nil || c.ClientIPHeader != tc.want || c.ProxyHops != 0 {
+				t.Fatalf("got header %q hops %d err %v, want %q and no hops", c.ClientIPHeader, c.ProxyHops, err, tc.want)
+			}
+			warned := len(c.Warnings) == 1 && c.Warnings[0] == legacyWarning
+			if warned != tc.wantWarning || (!tc.wantWarning && len(c.Warnings) > 0) {
+				t.Fatalf("warnings %q, want legacy warning: %v", c.Warnings, tc.wantWarning)
+			}
+		})
 	}
 }
 

@@ -21,6 +21,7 @@ type Config struct {
 	ProxyHops        int       // trusted proxies appending X-Forwarded-For (0: ignore the header)
 	StaticDir        string    // built frontend to serve outside /api (empty: API only, as in development)
 	Firebase         *Firebase // Google sign-in through Firebase Authentication; nil: off
+	Warnings         []string  // settings that were ignored; the server logs them at startup (no values)
 }
 
 // Firebase is the public web configuration of a Firebase project (none of it is secret).
@@ -69,7 +70,9 @@ func loadFirebase() (*Firebase, error) {
 // The client address for rate limits (decision 41): CLIENT_IP_HEADER=CF-Connecting-IP reads that
 // header, which Cloudflare sets on all public traffic to a Render web service. For a host with its
 // own documented reverse proxies instead, TRUST_PROXY=true reads X-Forwarded-For,
-// TRUSTED_PROXY_HOPS (default 1) entries from the right. Setting both is refused: one source only.
+// TRUSTED_PROXY_HOPS (default 1) entries from the right. When both are set, CLIENT_IP_HEADER wins
+// and the old pair is ignored with a startup warning, so a rollout that adds the new variable
+// before removing the old ones never stops or changes source halfway.
 func Load() (Config, error) {
 	c := Config{
 		Host:             os.Getenv("HOST"),
@@ -93,11 +96,10 @@ func Load() (Config, error) {
 			return c, errors.New("CLIENT_IP_HEADER must be CF-Connecting-IP or empty")
 		}
 		if os.Getenv("TRUST_PROXY") != "" || os.Getenv("TRUSTED_PROXY_HOPS") != "" {
-			return c, errors.New("set CLIENT_IP_HEADER or TRUST_PROXY, not both: remove TRUST_PROXY and TRUSTED_PROXY_HOPS")
+			c.Warnings = append(c.Warnings, "CLIENT_IP_HEADER is set, so TRUST_PROXY and TRUSTED_PROXY_HOPS are ignored; remove them")
 		}
 		c.ClientIPHeader = "CF-Connecting-IP"
-	}
-	if os.Getenv("TRUST_PROXY") == "true" {
+	} else if os.Getenv("TRUST_PROXY") == "true" {
 		// How many reverse proxies append to X-Forwarded-For before the server, as documented by
 		// the host: the visitor's address is that many entries from the right; anything further
 		// left is client-supplied. Not for Render, whose hop count is not documented.
